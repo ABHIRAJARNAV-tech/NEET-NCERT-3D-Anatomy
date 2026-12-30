@@ -9,7 +9,7 @@ import { setViewer, setPartsData, setSystemsData, setTranslations, setSearchInde
 import { readState, storedState, applyState, scheduleStateWrite } from './state/urlState.js';
 import { loadModel } from './viewer/loadModel.js';
 import { selectPartById } from './viewer/selection.js';
-import { showPart, hidePart, hideSystem, showSystem, setPartTransparency, isolatePart } from './viewer/visibility.js';
+import { showPart, hidePart, showSystem, setPartTransparency, isolatePart } from './viewer/visibility.js';
 import { setView } from './viewer/camera.js';
 import { loadSystemsData, loadLexicon, loadDefinitions, buildPartsData, DEFAULT_SYSTEM, SYSTEM_IDS } from './data/anatomy.js';
 import { translationsIt, translationsEn } from './data/translations.js';
@@ -42,16 +42,50 @@ try {
   console.error('Scene creation error:', err);
 }
 
+function emitPreloadProgress(detail) {
+  window.__ncertPreloadStatus = detail;
+  window.dispatchEvent(new CustomEvent('ncert:preload-progress', { detail }));
+}
+
+async function preloadRemainingSystems(activeViewer, alreadyLoaded) {
+  const remaining = SYSTEM_IDS.filter(id => !alreadyLoaded.includes(id));
+  const total = remaining.length;
+  if (!total) {
+    emitPreloadProgress({ loaded: 0, total: 0, allTotal: SYSTEM_IDS.length, current: null, done: true, failed: [] });
+    return;
+  }
+
+  let loaded = 0;
+  const failed = [];
+  for (const sysId of remaining) {
+    emitPreloadProgress({ loaded, total, allTotal: SYSTEM_IDS.length, current: sysId, done: false, failed: [...failed] });
+    try {
+      await loadModel(sysId, activeViewer, { hidden: true });
+      loaded++;
+    } catch (err) {
+      console.warn(`[main] Background preload failed for ${sysId}:`, err);
+      failed.push(sysId);
+    }
+    emitPreloadProgress({ loaded, total, allTotal: SYSTEM_IDS.length, current: sysId, done: false, failed: [...failed] });
+    // Yield briefly so orbiting/zooming stays responsive on phones & laptops
+    await new Promise(resolve => setTimeout(resolve, 80));
+  }
+
+  emitPreloadProgress({ loaded, total, allTotal: SYSTEM_IDS.length, current: null, done: true, failed: [...failed] });
+}
+
 async function init() {
   console.log('[main] init() called');
   const loadingOverlay = document.getElementById('loadingOverlay');
   const loadingText = loadingOverlay?.querySelector('.loading-text');
+  let initialSystems = [DEFAULT_SYSTEM];
+  let hashState = null;
 
   try {
     const [systemsData, lexicon] = await Promise.all([loadSystemsData(), loadLexicon()]);
     setSystemsData(systemsData);
 
-    // Preload definitions immediately alongside the 3D systems
+    // Preload definitions asynchronously without delaying the skeleton
     loadDefinitions();
 
     const partsData = buildPartsData(systemsData, lexicon);
@@ -60,30 +94,24 @@ async function init() {
     console.log(`[main] Anatomy data ready: ${Object.keys(partsData).length} NEET/NCERT structures`);
 
     if (viewer) {
-      const hashState = readState();
-      const saved = hashState || storedState();
-      const visibleSystems = (hashState?.systems?.length && hashState.systems.length < SYSTEM_IDS.length)
+      hashState = readState();
+      initialSystems = (hashState?.systems?.length && hashState.systems.length < SYSTEM_IDS.length)
         ? hashState.systems
         : [DEFAULT_SYSTEM];
 
-      // Preload ALL 7 NCERT-filtered systems upfront so switching tabs/views is instant
-      let done = 0;
-      for (const sysId of SYSTEM_IDS) {
-        if (loadingText) loadingText.textContent = `Preloading NEET 3D systems (${done + 1}/7): ${sysId}...`;
+      // 1) Load ONLY the skeleton (or URL-requested systems) FIRST so it appears right away
+      for (let i = 0; i < initialSystems.length; i++) {
+        const sysId = initialSystems[i];
+        if (loadingText) {
+          loadingText.textContent = initialSystems.length === 1
+            ? 'Loading Skeletal System (206 bones)...'
+            : `Loading ${sysId} (${i + 1}/${initialSystems.length})...`;
+        }
         await loadModel(sysId, viewer);
-        done++;
+        showSystem(sysId);
       }
 
-      // Show only the initial target systems cleanly (default: Skeletal 206 ONLY!)
-      SYSTEM_IDS.forEach(sysId => {
-        if (visibleSystems.includes(sysId)) {
-          showSystem(sysId);
-        } else {
-          hideSystem(sysId);
-        }
-      });
-
-      if (saved && hashState) {
+      if (hashState) {
         await applyState(hashState, {
           loadSystem: id => loadModel(id, viewer),
           selectPart: id => selectPartById(id, viewer),
@@ -108,6 +136,10 @@ async function init() {
         setView('front', viewer, false);
       }
       trackViewState(viewer);
+      // 2) Preload the remaining 6 systems silently in the background (hidden until toggled)
+      setTimeout(() => {
+        preloadRemainingSystems(viewer, initialSystems);
+      }, 250);
     }
     console.log('[main] NEET / NCERT 3D initialization complete');
   }

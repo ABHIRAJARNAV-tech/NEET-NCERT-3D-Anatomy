@@ -6,7 +6,8 @@ import {
   SKULL_COLOR_GROUPS,
   THORAX_SPINE_COLOR_GROUPS,
   UPPER_LIMB_COLOR_GROUPS,
-  LOWER_LIMB_COLOR_GROUPS
+  LOWER_LIMB_COLOR_GROUPS,
+  EXPLODE_REGIONS
 } from '../data/ncert.js';
 import {
   NEET_MOVEMENTS,
@@ -21,8 +22,11 @@ import {
   areAllRegionsColored,
   getRegionColorStates,
   setMovementColorOverrides,
-  setSkullExplode,
-  getSkullExplode,
+  getRegionExplode,
+  setRegionExplode,
+  getAllExplodeStates,
+  setAllExplodeStates,
+  resetAllExplodes,
   focusParts,
   focusRegion
 } from '../viewer/skullColors.js';
@@ -55,6 +59,7 @@ import { state, batchPartStates, notify, getPartState, setPartState } from '../s
 let isLightStudio = true;
 let drawerOpen = false;
 let activeTab = 'colors';
+let activeExplodeRegion = 'skull';
 let explodeStartSnapshot = null;
 let isolateMovingOnly = false;
 let preMoveHiddenBackup = null;
@@ -116,7 +121,7 @@ export function initNcertOverlay(viewer) {
         isolatedPart: state.isolatedPart,
         selectedPartId: state.selectedPart?.id || null,
         colorRegions: getRegionColorStates(),
-        skullExplode: getSkullExplode()
+        regionExplodes: getAllExplodeStates()
       };
     },
     apply(snap) {
@@ -142,7 +147,7 @@ export function initNcertOverlay(viewer) {
       notify('partStates', state.partStates);
 
       setRegionColorStates(snap.colorRegions, viewer);
-      setSkullExplode(snap.skullExplode || 0, viewer);
+      setAllExplodeStates(snap.regionExplodes || { skull: snap.skullExplode || 0 }, viewer);
 
       if (snap.selectedPartId) selectPartById(snap.selectedPartId, viewer);
       else deselectPart();
@@ -304,7 +309,7 @@ export function initNcertOverlay(viewer) {
     <div class="ncert-drawer-head">
       <div>
         <h3>NEET / NCERT 3D Atlas</h3>
-        <div class="ncert-sub">553 syllabus parts · All 7 systems preloaded</div>
+        <div class="ncert-sub" id="ncertPreloadSub">Skeleton ready · Loading other systems...</div>
       </div>
       <button type="button" class="ncert-close" id="ncertDrawerClose" aria-label="Close">×</button>
     </div>
@@ -331,10 +336,21 @@ export function initNcertOverlay(viewer) {
             <button type="button" class="ncert-pill" data-toggle-region="lower">Hindlimb / Pelvis</button>
           </div>
           <div class="ncert-hint">Same bone pair (L & R) uses the exact same colour.</div>
-          <label class="ncert-slider-label">
-            <span>Separate Skull Bones <strong id="ncertExplodeVal">0%</strong></span>
-            <input type="range" id="ncertExplodeRange" min="0" max="100" value="0" />
-          </label>
+          <div class="ncert-explode-box">
+            <div class="ncert-explode-head">
+              <span>Separate Specific Bones</span>
+              <strong id="ncertExplodeVal">0%</strong>
+            </div>
+            <div class="ncert-cat-row" id="ncertExplodeRegions">
+              ${EXPLODE_REGIONS.map((r, i) => `
+                <button type="button" class="ncert-cat-pill${i === 0 ? ' is-active' : ''}" data-explode-region="${r.id}">${esc(r.label)}</button>
+              `).join('')}
+            </div>
+            <div class="ncert-slider-row">
+              <input type="range" id="ncertExplodeRange" min="0" max="100" value="0" aria-label="Separate selected bones" />
+              <button type="button" class="ncert-mini-btn" id="ncertExplodeResetBtn" title="Reassemble all bones">Reset</button>
+            </div>
+          </div>
         </div>
 
         <details class="ncert-accordion" open>
@@ -484,9 +500,14 @@ export function initNcertOverlay(viewer) {
     drawer.querySelectorAll('[data-toggle-region]').forEach(btn => {
       btn.classList.toggle('is-active', isRegionColorActive(btn.dataset.toggleRegion));
     });
-    const pct = Math.round(getSkullExplode() * 100);
+    const pct = Math.round(getRegionExplode(activeExplodeRegion) * 100);
     drawer.querySelector('#ncertExplodeRange').value = String(pct);
     drawer.querySelector('#ncertExplodeVal').textContent = `${pct}%`;
+    drawer.querySelectorAll('[data-explode-region]').forEach(btn => {
+      const id = btn.dataset.explodeRegion;
+      btn.classList.toggle('is-active', id === activeExplodeRegion);
+      btn.classList.toggle('has-value', getRegionExplode(id) > 0.005);
+    });
     syncAnimUI(getAnimationState());
   }
 
@@ -558,6 +579,15 @@ export function initNcertOverlay(viewer) {
   });
 
   const explodeRange = drawer.querySelector('#ncertExplodeRange');
+  const explodeResetBtn = drawer.querySelector('#ncertExplodeResetBtn');
+  drawer.querySelectorAll('[data-explode-region]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await ensureSkeletalVisible();
+      activeExplodeRegion = btn.dataset.explodeRegion;
+      syncUI();
+      focusRegion(activeExplodeRegion, viewer);
+    });
+  });
   explodeRange.addEventListener('pointerdown', () => {
     explodeStartSnapshot = {
       hiddenParts: Array.from(state.hiddenParts),
@@ -565,7 +595,7 @@ export function initNcertOverlay(viewer) {
       isolatedPart: state.isolatedPart,
       selectedPartId: state.selectedPart?.id || null,
       colorRegions: getRegionColorStates(),
-      skullExplode: getSkullExplode()
+      regionExplodes: getAllExplodeStates()
     };
   });
   explodeRange.addEventListener('input', async e => {
@@ -573,18 +603,26 @@ export function initNcertOverlay(viewer) {
     stopAndResetAnimation(viewer);
     setMovementColorOverrides(null, viewer);
     const pct = Number(e.target.value);
+    const regionMeta = EXPLODE_REGIONS.find(r => r.id === activeExplodeRegion);
     drawer.querySelector('#ncertExplodeVal').textContent = `${pct}%`;
-    if (pct > 0 && !isRegionColorActive('skull')) {
-      setRegionColorMode('skull', true, viewer, false);
-      syncUI();
+    if (pct > 0 && regionMeta && !isRegionColorActive(regionMeta.colorRegion)) {
+      setRegionColorMode(regionMeta.colorRegion, true, viewer, false);
     }
-    setSkullExplode(pct / 100, viewer);
+    setRegionExplode(activeExplodeRegion, pct / 100, viewer);
+    syncUI();
   });
   explodeRange.addEventListener('change', () => {
     if (explodeStartSnapshot) {
-      recordAction('Explode skull bones', explodeStartSnapshot);
+      const regionMeta = EXPLODE_REGIONS.find(r => r.id === activeExplodeRegion);
+      recordAction(`Separate ${(regionMeta?.label || activeExplodeRegion).toLowerCase()} bones`, explodeStartSnapshot);
       explodeStartSnapshot = null;
     }
+  });
+  explodeResetBtn.addEventListener('click', async () => {
+    await ensureSkeletalVisible();
+    recordAction('Reassemble separated bones');
+    resetAllExplodes(viewer);
+    syncUI();
   });
 
   drawer.querySelectorAll('[data-region-chip]').forEach(btn => {
@@ -701,6 +739,46 @@ export function initNcertOverlay(viewer) {
     const { region, forceOn, focus } = e.detail || {};
     if (region) toggleRegionColor(region, forceOn ?? null, focus ?? true);
   });
+
+  // --- LIVE BACKGROUND PRELOAD STATUS (Drawer subtitle + subtle corner pill) ---
+  const preloadPill = document.createElement('div');
+  preloadPill.id = 'ncertPreloadPill';
+  preloadPill.className = 'ncert-preload-pill hidden';
+  preloadPill.innerHTML = `<span class="ncert-preload-dot"></span><span id="ncertPreloadPillText">Preloading systems...</span>`;
+  viewerContainer.appendChild(preloadPill);
+  const preloadSub = drawer.querySelector('#ncertPreloadSub');
+  const preloadPillText = preloadPill.querySelector('#ncertPreloadPillText');
+  let preloadHideTimer = null;
+
+  function applyPreloadStatus(detail) {
+    if (!detail) return;
+    clearTimeout(preloadHideTimer);
+    if (detail.done) {
+      const okCount = state.loadedSystems.length;
+      const allCount = detail.allTotal || 7;
+      if (preloadSub) {
+        preloadSub.textContent = detail.failed?.length
+          ? `553 syllabus parts · ${okCount}/${allCount} systems loaded`
+          : `553 syllabus parts · All ${allCount} systems preloaded`;
+      }
+      preloadPill.classList.remove('hidden');
+      preloadPill.classList.add('is-done');
+      if (preloadPillText) {
+        preloadPillText.textContent = detail.failed?.length
+          ? `${okCount}/${allCount} systems ready`
+          : `All ${allCount} systems ready`;
+      }
+      preloadHideTimer = setTimeout(() => preloadPill.classList.add('hidden'), 2600);
+      return;
+    }
+    preloadPill.classList.remove('hidden', 'is-done');
+    const stepText = `Loading other systems (${detail.loaded}/${detail.total})...`;
+    if (preloadSub) preloadSub.textContent = `Skeleton ready · ${stepText}`;
+    if (preloadPillText) preloadPillText.textContent = detail.current ? `Background: ${detail.current} (${detail.loaded}/${detail.total})` : stepText;
+  }
+
+  window.addEventListener('ncert:preload-progress', e => applyPreloadStatus(e.detail));
+  if (window.__ncertPreloadStatus) applyPreloadStatus(window.__ncertPreloadStatus);
 
   renderMoveList();
   subscribeHistory(syncHistoryUI);

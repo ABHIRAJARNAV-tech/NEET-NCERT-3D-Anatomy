@@ -130,3 +130,37 @@ describe('NCERT Axial & Appendicular skeleton tree', () => {
     expect(matchesSkeletonNode('hindlimb', 'Femur.l')).toBe(true);
   });
 });
+
+import { EXPLODE_REGIONS, getExplodeRegionForPart, getSpineOrderIndex } from '../src/data/ncert.js';
+
+describe('region-specific bone separation helpers', () => {
+  it('maps skull, ribs, spine, upper limb, and lower limb bones to distinct explode regions', () => {
+    expect(EXPLODE_REGIONS.map(r => r.id)).toEqual(['skull', 'ribs', 'spine', 'upper', 'lower']);
+    expect(getExplodeRegionForPart('Frontal bone')).toBe('skull');
+    expect(getExplodeRegionForPart('Mandible')).toBe('skull');
+    expect(getExplodeRegionForPart('Fifth rib.r')).toBe('ribs');
+    expect(getExplodeRegionForPart('Body of sternum')).toBe('ribs');
+    expect(getExplodeRegionForPart('Costal cartilage of fifth rib.l')).toBe('ribs');
+    expect(getExplodeRegionForPart('Atlas (C1)')).toBe('spine');
+    expect(getExplodeRegionForPart('Axis (C2)')).toBe('spine');
+    expect(getExplodeRegionForPart('Vertebra T6')).toBe('spine');
+    expect(getExplodeRegionForPart('Sacrum')).toBe('spine');
+    expect(getExplodeRegionForPart('Humerus.r')).toBe('upper');
+    expect(getExplodeRegionForPart('Clavicle.l')).toBe('upper');
+    expect(getExplodeRegionForPart('Femur.r')).toBe('lower');
+    expect(getExplodeRegionForPart('Patella.l')).toBe('lower');
+  });
+
+  it('orders vertebrae monotonically from Atlas (C1) to Coccyx', () => {
+    expect(getSpineOrderIndex('Atlas (C1)')).toBe(0);
+    expect(getSpineOrderIndex('Axis (C2)')).toBe(1);
+    expect(getSpineOrderIndex('Vertebra C7')).toBe(6);
+    expect(getSpineOrderIndex('Vertebra T1')).toBe(7);
+    expect(getSpineOrderIndex('Vertebra T12')).toBe(18);
+    expect(getSpineOrderIndex('Vertebra L1')).toBe(19);
+    expect(getSpineOrderIndex('Vertebra L5')).toBe(23);
+    expect(getSpineOrderIndex('Sacrum')).toBe(24);
+    expect(getSpineOrderIndex('Coccyx')).toBe(25);
+  });
+});
+

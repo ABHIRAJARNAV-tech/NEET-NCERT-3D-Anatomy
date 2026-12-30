@@ -138,6 +138,18 @@ async function loadModelOnce(systemId, viewer, options = {}) {
     }
   }
 
+  if (options.hidden) {
+    const loadedNodes = systemRegistry.get(systemId) || [];
+    loadedNodes.forEach(node => {
+      const partId = node.userData?.partId;
+      if (!partId) return;
+      ownMeshesOf(partId).forEach(mesh => { mesh.visible = false; });
+      state.hiddenParts.add(partId);
+      const cur = state.partStates.get(partId) || { visible: false, opacity: 1, selected: false };
+      state.partStates.set(partId, { ...cur, visible: false });
+    });
+  }
+
   scene.add(model);
   modelRoots.set(systemId, model);
 

@@ -733,3 +733,49 @@ export const NCERT_QUICK_LIST = [
   { label: 'Tibia (Shin Bone)', id: 'Tibia.r' },
   { label: 'Calcaneus (Heel)', id: 'Calcaneus.r' }
 ];
+
+export const EXPLODE_REGIONS = [
+  { id: 'skull', label: 'Skull', colorRegion: 'skull' },
+  { id: 'ribs', label: 'Ribs', colorRegion: 'thorax' },
+  { id: 'spine', label: 'Vertebral Column', colorRegion: 'thorax' },
+  { id: 'upper', label: 'Upper Limb', colorRegion: 'upper' },
+  { id: 'lower', label: 'Lower Limb', colorRegion: 'lower' }
+];
+
+export function isRibPart(partId) {
+  if (!partId) return false;
+  return /^(Manubrium of sternum|Body of sternum|Xiphoid process)$/.test(partId)
+    || /^(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth) rib\.[lr]$/.test(partId)
+    || /^Costal cartilage of .+ rib\.[lr]$/.test(partId);
+}
+
+export function isSpinePart(partId) {
+  if (!partId) return false;
+  return /^(Atlas \(C1\)|Axis \(C2\)|Vertebra [CTL]\d+|Sacrum|Coccyx)$/.test(partId);
+}
+
+export function getSpineOrderIndex(partId) {
+  if (partId === 'Atlas (C1)') return 0;
+  if (partId === 'Axis (C2)') return 1;
+  const c = /^Vertebra C(\d+)$/.exec(partId);
+  if (c) return Number(c[1]) - 1;
+  const t = /^Vertebra T(\d+)$/.exec(partId);
+  if (t) return 6 + Number(t[1]);
+  const l = /^Vertebra L(\d+)$/.exec(partId);
+  if (l) return 18 + Number(l[1]);
+  if (partId === 'Sacrum') return 24;
+  if (partId === 'Coccyx') return 25;
+  return -1;
+}
+
+export function getExplodeRegionForPart(partId) {
+  if (!partId) return null;
+  if (isSkullPart(partId)) return 'skull';
+  if (isRibPart(partId)) return 'ribs';
+  if (isSpinePart(partId)) return 'spine';
+  const match = getRegionColorMatch(partId);
+  if (match?.region === 'upper') return 'upper';
+  if (match?.region === 'lower') return 'lower';
+  return null;
+}
+

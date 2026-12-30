@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { getMeshRegistry } from './loadModel.js';
 import { isSkullPart } from '../data/ncert.js';
 import { getMovementById, NEET_MOVEMENTS } from '../data/neetMovements.js';
-import { setSkullExplode, getSkullExplode, clearSkullRestCache } from './skullColors.js';
+import { hasAnyExplode, resetAllExplodes, clearSkullRestCache } from './skullColors.js';
 
 export const ANIMATION_LIST = NEET_MOVEMENTS;
 
@@ -136,8 +136,8 @@ function buildRig(viewer) {
   if (rig) return rig;
   if (!viewer?.scene) return null;
 
-  if (getSkullExplode() > 0) {
-    setSkullExplode(0, viewer);
+  if (hasAnyExplode()) {
+    resetAllExplodes(viewer);
   }
   viewer.scene.updateMatrixWorld(true);
 
