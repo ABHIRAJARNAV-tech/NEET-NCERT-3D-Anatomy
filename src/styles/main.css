@@ -465,10 +465,16 @@ body {
   flex-shrink: 0;
 }
 
-.system-group-label span {
-  flex: 1;
-  font-weight: 500;
-  font-size: 14px;
+.system-group-label .system-icon {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+.system-group-label .system-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
 }
 
 /* Shown while the system's GLB is being fetched on first activation. */
@@ -482,12 +488,13 @@ body {
 }
 
 .system-group-label .system-count {
+  flex: 0 0 auto;
   font-size: 11px;
   color: var(--fg-muted);
   background: var(--bg-tertiary);
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 10px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .system-group-content {
@@ -607,13 +614,12 @@ body {
 .depth-control {
   position: absolute;
   left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 12px 8px;
+  gap: 8px;
+  padding: 10px 7px;
   background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -2216,8 +2222,340 @@ body {
 .ncert-ta2-row strong { display: block; color: var(--fg-primary); font-size: 11px; }
 .ncert-ta2-row small { display: block; color: var(--fg-secondary); font-style: italic; font-size: 10px; }
 
-@media (max-width: 640px) {
-  .ncert-btn-label { display: none; }
-  .ncert-header-btn { padding: 6px 8px; }
-  .ncert-drawer { width: min(300px, calc(100% - 16px)); right: 8px; }
+/* Header polish & active tab underline */
+.system-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ncert-header-btn.is-tab-open {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.ncert-big-btn {
+  width: 100%;
+  padding: 9px 10px;
+  font-size: 12.5px;
+}
+
+/* Show Only Moving Bones Switch */
+.ncert-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent-dim) 45%, var(--bg-primary));
+  cursor: pointer;
+}
+.ncert-switch-row span { display: flex; flex-direction: column; min-width: 0; }
+.ncert-switch-row strong { font-size: 12px; color: var(--fg-primary); }
+.ncert-switch-row small { font-size: 10.5px; color: var(--fg-secondary); }
+.ncert-switch-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* Live Movement HUD Banner (Top-Left/Center clear of right drawer & skull) */
+.ncert-move-hud {
+  position: absolute;
+  top: 10px;
+  left: 68px;
+  right: 308px;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-primary) 94%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 6px 18px var(--shadow-strong);
+  color: var(--fg-primary);
+}
+.ncert-move-hud.hidden { display: none; }
+.ncert-move-hud-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ncert-move-hud-text strong { font-size: 11.5px; color: var(--accent); }
+.ncert-move-hud-text span { font-size: 10.5px; color: var(--fg-secondary); }
+.ncert-move-hud-legend {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+.ncert-move-hud-legend.hidden { display: none; }
+.ncert-move-hud-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  margin-right: 3px;
+  vertical-align: middle;
+}
+.ncert-hud-stop {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: none;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ncert-hud-stop:hover { background: #dc2626; }
+
+/* Floating Easy 3D Move Pad (Bottom-Left of Canvas) */
+.ncert-move-pad {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-primary) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px var(--shadow-strong);
+  touch-action: manipulation;
+}
+.ncert-move-pad.is-collapsed .pad-body { display: none; }
+.pad-toggle {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--fg-primary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pad-body { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.pad-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  grid-template-rows: repeat(3, 30px);
+  gap: 3px;
+}
+.pad-dpad button,
+.pad-zoom button {
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--fg-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+.pad-dpad button:hover,
+.pad-zoom button:hover { background: var(--bg-hover); border-color: var(--accent); }
+.pad-dpad button:active,
+.pad-zoom button:active { background: var(--accent); color: #fff; }
+.pad-dpad button.is-active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pad-zoom { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
+.pad-zoom button { height: 28px; }
+.pad-head-btn {
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pad-head-btn:hover { background: var(--accent); color: #fff; }
+
+/* Hierarchical NCERT Skeleton Tree */
+.sk-tree {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  padding: 6px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sk-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-secondary);
+}
+.sk-tree-reset {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-primary);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sk-tree-reset:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sk-tree-row { display: flex; align-items: center; gap: 3px; }
+.sk-tree-toggle {
+  width: 18px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--fg-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.sk-tree-dot {
+  width: 18px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sk-tree-dot::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fg-muted);
+}
+.sk-tree-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-primary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.sk-tree-btn:hover { background: var(--bg-hover); border-color: var(--border); }
+.sk-tree-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.sk-tree-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--fg-secondary);
+  flex-shrink: 0;
+}
+.sk-tree-btn.is-active .sk-tree-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+.sk-tree-children.is-collapsed { display: none; }
+
+/* Strict full-viewport fit — prevent horizontal overflow & keep sidebar label readable */
+html, body, #app { max-width: 100vw; overflow-x: hidden; }
+.system-group-label { gap: 6px; padding: 8px 8px; }
+.system-group-label .system-name { font-size: 12.5px; white-space: nowrap; }
+
+/* Responsive Mobile Layout — Exact 100vw width, zero overflow, clean bottom sheet */
+@media (max-width: 768px) {
+  .header {
+    padding: 0 8px;
+    gap: 6px;
+    max-width: 100vw;
+    width: 100%;
+    overflow: hidden;
+  }
+  .header-left {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .header-center { display: none; }
+  .header-right {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+  .logo { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+  /* Hide duplicate desktop tab pills on phones — Menu button opens ALL 4 tabs in the bottom sheet */
+  #ncertColorSkullBtn,
+  #ncertMoveBtn,
+  #ncertGroupsBtn,
+  #helpBtn { display: none !important; }
+  #ncertDrawerBtn { padding: 5px 9px; font-size: 11.5px; }
+  .btn-icon { width: 32px; height: 32px; padding: 0; flex-shrink: 0; }
+  .depth-control { left: 8px; top: 8px; transform: scale(0.86); transform-origin: top left; }
+  .ncert-move-pad { left: 8px; bottom: 58px; padding: 5px; z-index: 60; }
+  .viewer-controls {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 8px;
+    padding: 4px;
+    gap: 3px;
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    z-index: 65;
+  }
+  .control-btn { padding: 6px 8px; font-size: 11px; flex: 1 1 auto; text-align: center; }
+  .ncert-move-hud {
+    top: 8px;
+    left: 56px;
+    right: 8px;
+    padding: 6px 8px;
+    gap: 4px;
+    z-index: 70;
+  }
+  .ncert-drawer {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 54px;
+    width: auto;
+    max-width: none;
+    height: 46vh;
+    max-height: 46vh;
+    z-index: 95;
+  }
 }

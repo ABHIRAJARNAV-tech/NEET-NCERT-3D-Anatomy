@@ -12,40 +12,22 @@ export const SKULL_COLOR_GROUPS = [
     note: 'Forms the forehead and upper orbital rims; meets the parietals at the immovable coronal suture (fibrous joint).'
   },
   {
-    id: 'parietal_l',
-    label: 'Parietal L (1)',
+    id: 'parietal',
+    label: 'Parietal (2)',
     division: 'Axial — Cranial (8)',
     color: '#5e8fb8',
     primaryId: 'Parietal bone.l',
-    match: name => name === 'Parietal bone.l',
-    note: 'Paired cranial vault bone forming the upper left roof of the skull; joins right parietal at the sagittal suture.'
+    match: name => name === 'Parietal bone.l' || name === 'Parietal bone.r',
+    note: 'Paired cranial vault bones forming the upper roof of the skull; meet at the sagittal suture (same bone = same colour).'
   },
   {
-    id: 'parietal_r',
-    label: 'Parietal R (1)',
-    division: 'Axial — Cranial (8)',
-    color: '#4da2bd',
-    primaryId: 'Parietal bone.r',
-    match: name => name === 'Parietal bone.r',
-    note: 'Paired cranial vault bone forming the upper right roof of the skull.'
-  },
-  {
-    id: 'temporal_l',
-    label: 'Temporal L (1)',
+    id: 'temporal',
+    label: 'Temporal (2)',
     division: 'Axial — Cranial (8)',
     color: '#e2b15c',
     primaryId: 'Temporal bone.l',
-    match: name => name === 'Temporal bone.l',
-    note: 'Houses the left middle & inner ear cavity (malleus, incus, stapes) and forms the TMJ socket for the mandible.'
-  },
-  {
-    id: 'temporal_r',
-    label: 'Temporal R (1)',
-    division: 'Axial — Cranial (8)',
-    color: '#d19a42',
-    primaryId: 'Temporal bone.r',
-    match: name => name === 'Temporal bone.r',
-    note: 'Houses the right middle & inner ear cavity (3 ear ossicles).'
+    match: name => name === 'Temporal bone.l' || name === 'Temporal bone.r',
+    note: 'Paired bones housing the middle & inner ear cavities (malleus, incus, stapes) and forming the TMJ sockets.'
   },
   {
     id: 'occipital',

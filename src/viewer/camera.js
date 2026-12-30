@@ -24,8 +24,16 @@ export function setView(viewName, viewer, animate = true) {
 
   if (!model) return Promise.resolve();
 
-  // Frame the model where it actually is; it is not centred on the origin.
-  const distance = model.maxDim * 1.5;
+  // Aspect-aware frustum fit so mobile portrait & desktop landscape keep the exact same ratio.
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const aspect = Math.max(0.35, camera.aspect || 1);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+  const isVertical = Math.abs(view.position.y) > 0.9;
+  const spanY = isVertical ? model.size.z : model.size.y;
+  const spanX = Math.max(model.size.x, model.size.z * 0.65);
+  const distV = spanY / (2 * Math.tan(vFov / 2));
+  const distH = spanX / (2 * Math.tan(hFov / 2));
+  const distance = Math.max(0.35, Math.max(distV, distH) * 1.28);
   const targetTarget = model.center.clone();
   const targetPos = view.position.clone().multiplyScalar(distance).add(targetTarget);
 
@@ -128,9 +136,22 @@ export function focusOnMesh(mesh, viewer, animate = true, spread = 2.5) {
 }
 
 export function resetView(viewer, animate = true) {
+  const checked = Array.from(document.querySelectorAll('#systemsList [data-system-checkbox]:checked'))
+    .map(el => el.dataset.systemCheckbox);
+  const keep = checked.length ? checked : ['skeletal'];
+  showAllParts();
+  if (keep.length < 7) {
+    import('./visibility.js').then(({ hideSystem, showSystem }) => {
+      ['skeletal', 'joints', 'muscular', 'cardiovascular', 'lymphatic', 'nervous', 'visceral'].forEach(sysId => {
+        if (keep.includes(sysId)) showSystem(sysId);
+        else hideSystem(sysId);
+      });
+      setView('front', viewer, animate);
+      notify('viewReset', true);
+    });
+    return Promise.resolve();
+  }
   return setView('front', viewer, animate).then(() => {
-    // Show all parts
-    showAllParts();
     notify('viewReset', true);
   });
 }

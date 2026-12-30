@@ -9,6 +9,10 @@ import { loadAllData, searchStructures } from '../utils/dataLoader.js';
 import { initDepthSlider, resetDepthSlider } from './depthSlider.js';
 import { PRESETS, applyPreset } from '../data/presets.js';
 import { setInert, focusFirst, trapFocus, rovingList } from './focus.js';
+import { SKELETON_TREE, collectNodePartIds, findSkeletonTreeNode } from '../data/skeletonTree.js';
+import { isolatePartsList } from '../viewer/boneGroups.js';
+import { focusParts } from '../viewer/skullColors.js';
+import { recordAction } from '../state/history.js';
 
 // Systems as they are organised in the Z-Anatomy source file. Respiratory,
 // digestive and urinary structures all live in the single "visceral" model.
@@ -115,7 +119,6 @@ export function initSystemsSidebar() {
       if (!e.target.checked) {
         hideSystem(systemId);
         content.style.display = 'none';
-        scheduleUnload(systemId, content);
         return;
       }
 
@@ -182,7 +185,7 @@ export async function selectStructureAnywhere(partId) {
 const UNLOAD_GRACE_MS = 30000;
 const pendingUnloads = new Map();
 
-function scheduleUnload(systemId, content) {
+function _scheduleUnload(systemId, content) {
   cancelUnload(systemId);
   pendingUnloads.set(systemId, setTimeout(() => {
     pendingUnloads.delete(systemId);
@@ -302,15 +305,88 @@ function rowMarkup(group) {
   `;
 }
 
+export function buildSkeletonTreeElement(viewer = state.viewer) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sk-tree';
+
+  const renderNode = (node, depth = 0) => {
+    const hasKids = Array.isArray(node.children) && node.children.length > 0;
+    const pad = depth * 12;
+    return `
+      <div class="sk-tree-item" data-sk-node="${node.id}">
+        <div class="sk-tree-row" style="padding-left:${8 + pad}px">
+          ${hasKids
+            ? `<button type="button" class="sk-tree-toggle" data-sk-toggle="${node.id}" aria-label="Expand ${escapeHtml(node.label)}">▾</button>`
+            : `<span class="sk-tree-dot"></span>`}
+          <button type="button" class="sk-tree-btn" data-sk-isolate="${node.id}" title="Click to show ONLY ${escapeHtml(node.label)}">
+            <span class="sk-tree-label">${escapeHtml(node.label)}</span>
+            <span class="sk-tree-count">${node.ncertCount}</span>
+          </button>
+        </div>
+        ${hasKids ? `<div class="sk-tree-children">${node.children.map(ch => renderNode(ch, depth + 1)).join('')}</div>` : ''}
+      </div>
+    `;
+  };
+
+  wrap.innerHTML = `
+    <div class="sk-tree-head">
+      <span>NCERT Skeleton Tree</span>
+      <button type="button" class="sk-tree-reset" data-sk-reset>All 206</button>
+    </div>
+    ${SKELETON_TREE.map(n => renderNode(n, 0)).join('')}
+  `;
+
+  wrap.addEventListener('click', e => {
+    const toggleBtn = e.target.closest('[data-sk-toggle]');
+    if (toggleBtn) {
+      e.stopPropagation();
+      const item = toggleBtn.closest('.sk-tree-item');
+      const kids = item?.querySelector(':scope > .sk-tree-children');
+      if (kids) {
+        const closed = kids.classList.toggle('is-collapsed');
+        toggleBtn.textContent = closed ? '▸' : '▾';
+      }
+      return;
+    }
+
+    const resetBtn = e.target.closest('[data-sk-reset]');
+    if (resetBtn) {
+      recordAction('Show full skeleton');
+      const allSk = getSystemParts('skeletal');
+      showSystem('skeletal');
+      isolatePartsList(allSk, viewer || state.viewer);
+      wrap.querySelectorAll('.sk-tree-btn.is-active').forEach(b => b.classList.remove('is-active'));
+      return;
+    }
+
+    const isoBtn = e.target.closest('[data-sk-isolate]');
+    if (isoBtn) {
+      const nodeId = isoBtn.dataset.skIsolate;
+      const node = findSkeletonTreeNode(nodeId);
+      if (!node) return;
+      const ids = collectNodePartIds(node, getSystemParts('skeletal'));
+      if (!ids.length) return;
+      recordAction(`Show only ${node.label}`);
+      isolatePartsList(ids, viewer || state.viewer);
+      focusParts(ids, viewer || state.viewer);
+      wrap.querySelectorAll('.sk-tree-btn.is-active').forEach(b => b.classList.remove('is-active'));
+      isoBtn.classList.add('is-active');
+    }
+  });
+
+  return wrap;
+}
+
 function populateSystemStructures(systemId, container) {
-  const lang = state.language || 'it';
+  const lang = 'en';
   const groups = groupSystemStructures(systemId, lang);
 
-  // A 669-structure system used to build ~10 000 nodes and ~2700 listeners in
-  // one go. Rows arrive in chunks as the panel is scrolled, behind a single
-  // delegated listener.
   let rendered = 0;
   container.innerHTML = '';
+
+  if (systemId === 'skeletal') {
+    container.appendChild(buildSkeletonTreeElement(state.viewer));
+  }
 
   const sentinel = document.createElement('div');
   sentinel.className = 'structure-sentinel';
@@ -512,15 +588,9 @@ export function initHelpModal() {
   overlay?.addEventListener('click', close);
 }
 
-// Language selector
+// English only — language dropdown removed per request.
 export function initLanguageSelector() {
-  const select = document.getElementById('langSelect');
-  if (select) {
-    select.value = state.language || 'it';
-    select.addEventListener('change', (e) => {
-      setLanguage(e.target.value);
-    });
-  }
+  setLanguage('en');
 }
 
 // Search functionality

@@ -14,6 +14,8 @@ const activeRegions = {
 
 // Optional custom color overrides from user-created bone groups (partId -> hex color)
 let customGroupColors = new Map();
+// Temporary movement highlight overrides (e.g. Atlas C1 / Axis C2 / Occipital during Yes/No)
+let movementColors = new Map();
 
 let explodeAmount = 0;
 
@@ -43,7 +45,10 @@ export function getSkullExplode() {
 }
 
 function resolveTargetColor(partId) {
-  // User-created group colors take highest priority when active
+  if (movementColors.has(partId)) {
+    return movementColors.get(partId);
+  }
+  // User-created group colors take priority over regional colors
   if (customGroupColors.has(partId)) {
     return customGroupColors.get(partId);
   }
@@ -150,6 +155,11 @@ export function setCustomGroupColorOverrides(colorMap, viewer) {
   applyAllColors(viewer);
 }
 
+export function setMovementColorOverrides(colorMap, viewer) {
+  movementColors = colorMap instanceof Map ? new Map(colorMap) : new Map();
+  applyAllColors(viewer);
+}
+
 export function setSkullColorMode(on, viewer, focus = false) {
   setRegionColorMode('skull', on, viewer, focus);
 }
@@ -249,12 +259,16 @@ export function focusParts(partIds, viewer, viewOffset = new THREE.Vector3(0.22,
 
   if (!found || box.isEmpty()) return;
 
+  const { camera, controls } = viewer;
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z);
-  const dist = Math.max(0.45, maxDim * pad);
+  const vFov = THREE.MathUtils.degToRad(camera.fov || 50);
+  const aspect = Math.max(0.35, camera.aspect || 1);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+  const distV = size.y / (2 * Math.tan(vFov / 2));
+  const distH = Math.max(size.x, size.z * 0.8) / (2 * Math.tan(hFov / 2));
+  const dist = Math.max(0.24, Math.max(distV, distH) * Math.max(1.22, pad * 0.78));
 
-  const { camera, controls } = viewer;
   const startPos = camera.position.clone();
   const startTarget = controls.target.clone();
   const targetPos = center.clone().add(viewOffset.clone().normalize().multiplyScalar(dist));

@@ -5,24 +5,25 @@ import { loadSystems } from './viewer/loadModel.js';
 import { initSelection } from './viewer/selection.js';
 import { initUI } from './ui/sidebar.js';
 import { initNcertOverlay } from './ui/ncertOverlay.js';
-import { setViewer, setPartsData, setSystemsData, setTranslations, setSearchIndex, subscribe } from './state/store.js';
+import { setViewer, setPartsData, setSystemsData, setTranslations, setSearchIndex, setLanguage, subscribe } from './state/store.js';
 import { readState, storedState, applyState, scheduleStateWrite } from './state/urlState.js';
 import { loadModel } from './viewer/loadModel.js';
 import { selectPartById } from './viewer/selection.js';
-import { showPart, hidePart, setPartTransparency, isolatePart } from './viewer/visibility.js';
-import { loadSystemsData, loadLexicon, loadDefinitions, buildPartsData, DEFAULT_SYSTEM } from './data/anatomy.js';
+import { showPart, hidePart, hideSystem, showSystem, setPartTransparency, isolatePart } from './viewer/visibility.js';
+import { setView } from './viewer/camera.js';
+import { loadSystemsData, loadLexicon, loadDefinitions, buildPartsData, DEFAULT_SYSTEM, SYSTEM_IDS } from './data/anatomy.js';
 import { translationsIt, translationsEn } from './data/translations.js';
 
 setTranslations({ it: translationsIt, en: translationsEn });
+setLanguage('en');
 
 function buildSearchIndex(parts) {
   const index = [];
   Object.entries(parts).forEach(([partId, info]) => {
     const terms = [partId.toLowerCase()];
-    if (info.name?.it) terms.push(info.name.it.toLowerCase());
     if (info.name?.en) terms.push(info.name.en.toLowerCase());
     if (info.baseName) terms.push(info.baseName.toLowerCase());
-    index.push({ partId, name: info.name?.it || info.name?.en || partId, system: info.system || 'unknown', terms: [...new Set(terms)] });
+    index.push({ partId, name: info.name?.en || partId, system: info.system || 'unknown', terms: [...new Set(terms)] });
   });
   return index;
 }
@@ -44,30 +45,46 @@ try {
 async function init() {
   console.log('[main] init() called');
   const loadingOverlay = document.getElementById('loadingOverlay');
+  const loadingText = loadingOverlay?.querySelector('.loading-text');
 
   try {
     const [systemsData, lexicon] = await Promise.all([loadSystemsData(), loadLexicon()]);
     setSystemsData(systemsData);
 
-    // Definitions are big; start them now and let them land whenever.
+    // Preload definitions immediately alongside the 3D systems
     loadDefinitions();
 
     const partsData = buildPartsData(systemsData, lexicon);
     setPartsData(partsData);
     setSearchIndex(buildSearchIndex(partsData));
-    console.log(`[main] Anatomy data ready: ${Object.keys(partsData).length} structures`);
+    console.log(`[main] Anatomy data ready: ${Object.keys(partsData).length} NEET/NCERT structures`);
 
     if (viewer) {
-      // A shared link wins over the default view; a reload falls back to
-      // whatever was last looked at.
-      const saved = readState() || storedState();
-      const systems = saved?.systems?.length ? saved.systems : [DEFAULT_SYSTEM];
+      const hashState = readState();
+      const saved = hashState || storedState();
+      const visibleSystems = (hashState?.systems?.length && hashState.systems.length < SYSTEM_IDS.length)
+        ? hashState.systems
+        : [DEFAULT_SYSTEM];
 
-      console.log(`[main] Loading ${systems.join(', ')}...`);
-      await loadSystems(systems, viewer);
+      // Preload ALL 7 NCERT-filtered systems upfront so switching tabs/views is instant
+      let done = 0;
+      for (const sysId of SYSTEM_IDS) {
+        if (loadingText) loadingText.textContent = `Preloading NEET 3D systems (${done + 1}/7): ${sysId}...`;
+        await loadModel(sysId, viewer);
+        done++;
+      }
 
-      if (saved) {
-        await applyState(saved, {
+      // Show only the initial target systems cleanly (default: Skeletal 206 ONLY!)
+      SYSTEM_IDS.forEach(sysId => {
+        if (visibleSystems.includes(sysId)) {
+          showSystem(sysId);
+        } else {
+          hideSystem(sysId);
+        }
+      });
+
+      if (saved && hashState) {
+        await applyState(hashState, {
           loadSystem: id => loadModel(id, viewer),
           selectPart: id => selectPartById(id, viewer),
           setVisible: (id, visible) => (visible ? showPart(id) : hidePart(id)),
@@ -87,9 +104,12 @@ async function init() {
       await initUI(viewer);
       initSelection(viewer);
       initNcertOverlay(viewer);
+      if (!readState()?.cam && !storedState()?.cam) {
+        setView('front', viewer, false);
+      }
       trackViewState(viewer);
     }
-    console.log('[main] Z-Anatomy initialization complete');
+    console.log('[main] NEET / NCERT 3D initialization complete');
   }
 }
 

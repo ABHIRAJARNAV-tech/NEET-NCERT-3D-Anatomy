@@ -106,8 +106,11 @@ function classifyBone(partId, node) {
     }
   }
 
-  if (isSkullPart(partId) || /^(Thyroid cartilage|Cricoid cartilage|Arytenoid cartilage|Corniculate cartilage|Atlas \(C1\)|Axis \(C2\))/.test(partId)) {
-    return 'neck';
+  if (partId === 'Axis (C2)') return 'c2';
+  if (partId === 'Atlas (C1)') return 'c1';
+  if (isSkullPart(partId)) return 'skull';
+  if (/^(Thyroid cartilage|Cricoid cartilage|Arytenoid cartilage|Corniculate cartilage)/.test(partId)) {
+    return 'spine';
   }
   if (/^(Manubrium of sternum|Body of sternum|Xiphoid process)$/.test(partId)) {
     return 'sternum';
@@ -216,7 +219,21 @@ function buildRig(viewer) {
 
   const root = makePivot(rootPos, rootHolder);
   const spine = makePivot(spinePos.clone().sub(rootPos), root);
-  const neck = makePivot(neckPos.clone().sub(spinePos), spine);
+  const axisBox = getBox('Axis (C2)');
+  const c2Pos = axisBox
+    ? axisBox.getCenter(new THREE.Vector3())
+    : neckPos.clone().add(new THREE.Vector3(0, -0.022, 0));
+  const c1Pos = atlas
+    ? atlas.getCenter(new THREE.Vector3())
+    : neckPos.clone();
+  const skullPos = atlas
+    ? new THREE.Vector3(c1Pos.x, atlas.max.y, c1Pos.z)
+    : neckPos.clone().add(new THREE.Vector3(0, 0.015, 0));
+
+  const c2 = makePivot(c2Pos.clone().sub(spinePos), spine);
+  const c1 = makePivot(c1Pos.clone().sub(c2Pos), c2);
+  const skull = makePivot(skullPos.clone().sub(c1Pos), c1);
+  const neck = skull;
   const ribL = makePivot(ribLPos.clone().sub(spinePos), spine);
   const ribR = makePivot(ribRPos.clone().sub(spinePos), spine);
   const sternumPivot = makePivot(
@@ -255,7 +272,7 @@ function buildRig(viewer) {
   const ankleR = makePivot(aRPos.clone().sub(kRPos), kneeR);
 
   const pivots = {
-    root, spine, neck, rib_l: ribL, rib_r: ribR, sternum: sternumPivot,
+    root, spine, c2, c1, skull, neck, rib_l: ribL, rib_r: ribR, sternum: sternumPivot,
     shoulder_l: shoulderL, elbow_l: elbowL, wrist_l: wristL,
     shoulder_r: shoulderR, elbow_r: elbowR, wrist_r: wristR,
     hip_l: hipL, knee_l: kneeL, ankle_l: ankleL,
@@ -333,33 +350,37 @@ function applyRecipe(r, recipe, rawT) {
   const sec = recipe?.secondary ?? 0;
   const t = rawT * freq;
 
-  // --- HEAD & NECK (Yes / No / Tilt / Circle / Combo) ---
+  // --- HEAD & NECK (TRUE Atlanto-occipital / Atlanto-axial / Subaxial biomechanics) ---
   if (mode === 'yesNod') {
+    // YES = Atlanto-occipital condyloid joint: ONLY Skull nods on Atlas (C1). C1 & C2 stay 100% FIXED!
     const k = sec ? Math.sin(t * 4.4) * Math.max(0, Math.sin(t * 1.4)) : Math.sin(t * 3.2);
-    rot(p.neck, pf, lean + k * 0.36 * amp);
+    rot(p.skull, pf, lean + k * 0.34 * amp);
   } else if (mode === 'noShake') {
-    rot(p.neck, yw, Math.sin(t * 3.8) * 0.56 * amp);
+    // NO = Atlanto-axial pivot joint: Atlas (C1) + Skull pivot around Axis (C2) dens. C2 stays 100% FIXED!
+    rot(p.c1, yw, Math.sin(t * 3.6) * 0.56 * amp);
   } else if (mode === 'headTurn') {
     const dir = side === 'l' ? 1 : -1;
     const k = (Math.sin(t * 2.1 - Math.PI / 2) + 1) * 0.5;
-    rot(p.neck, yw, dir * k * 0.72 * amp);
+    rot(p.c1, yw, dir * k * 0.72 * amp);
     if (sec) rot(p.spine, yw, dir * k * 0.28 * sec * amp);
   } else if (mode === 'headTilt') {
     const k = side === 'alt' ? Math.sin(t * 2.2) : (side === 'l' ? 1 : -1) * (Math.sin(t * 2.2 - Math.PI / 2) + 1) * 0.5;
-    rot(p.neck, abL, k * 0.42 * amp);
+    rot(p.c2, abL, k * 0.18 * amp);
+    rot(p.c1, abL, k * 0.10 * amp);
+    rot(p.skull, abL, k * 0.14 * amp);
   } else if (mode === 'headCircle') {
     const dir = side === 'l' ? -1 : 1;
-    rot(p.neck, pf, Math.sin(t * 2.2) * 0.28 * amp);
-    rot(p.neck, abL, dir * Math.cos(t * 2.2) * 0.28 * amp);
+    rot(p.skull, pf, Math.sin(t * 2.2) * 0.26 * amp);
+    rot(p.c2, abL, dir * Math.cos(t * 2.2) * 0.22 * amp);
   } else if (mode === 'headDiag') {
     const dir = side === 'l' ? 1 : -1;
     const k = (Math.sin(t * 2.4 - Math.PI / 2) + 1) * 0.5;
-    rot(p.neck, yw, dir * k * 0.48 * amp);
-    rot(p.neck, pf, lean * k * amp);
+    rot(p.c1, yw, dir * k * 0.48 * amp);
+    rot(p.skull, pf, lean * k * amp);
   } else if (mode === 'headCombo') {
     const phase = ((t % 6) + 6) % 6;
-    if (phase < 3) rot(p.neck, pf, Math.sin(phase * Math.PI * 1.33) * 0.35 * amp);
-    else rot(p.neck, yw, Math.sin((phase - 3) * Math.PI * 1.33) * 0.55 * amp);
+    if (phase < 3) rot(p.skull, pf, Math.sin(phase * Math.PI * 1.33) * 0.34 * amp);
+    else rot(p.c1, yw, Math.sin((phase - 3) * Math.PI * 1.33) * 0.55 * amp);
 
   // --- REFLEXES ---
   } else if (mode === 'reflexKnee') {
@@ -936,3 +957,97 @@ export function stopAndResetAnimation(viewer) {
   (viewer || boundViewer)?.render();
   emit();
 }
+
+// Returns the exact list of bone/joint IDs participating in a movement
+// so "Show Only Moving Bones" isolates just those bones with zero manual grouping.
+export function getMovingPartIds(movement) {
+  if (!movement) return [];
+  const mode = movement.recipe?.mode || '';
+  const side = movement.recipe?.side || 'both';
+  const matchSide = id => side === 'both' || side === 'alt' || id.endsWith(`.${side}`);
+
+  const ids = [];
+  getMeshRegistry().forEach((node, partId) => {
+    const sys = node?.userData?.system;
+    if (sys !== 'skeletal' && sys !== 'joints') return;
+
+    if (mode === 'yesNod' || mode === 'noShake' || mode === 'headTurn' || mode === 'headCombo' || mode === 'headDiag') {
+      if (isSkullPart(partId) || partId === 'Atlas (C1)' || partId === 'Axis (C2)') ids.push(partId);
+      return;
+    }
+    if (mode === 'headTilt' || mode === 'headCircle') {
+      if (isSkullPart(partId) || partId === 'Atlas (C1)' || partId === 'Axis (C2)' || /^Vertebra C[3-7]$/.test(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'breathe' || mode === 'cough' || mode === 'reflexHiccup') {
+      if (/^(Manubrium of sternum|Body of sternum|Xiphoid process|Vertebra T\d+)$/.test(partId) || / rib\.[lr]$/.test(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'reflexKnee') {
+      if ((/^(Hip bone|Femur|Patella|Tibia|Fibula)\.[lr]$/.test(partId) || /^(Talus|Calcaneus|Navicular bone|Cuboid bone|Medial cuneiform bone|Intermediate cuneiform bone|Lateral cuneiform bone)\.[lr]$/.test(partId) || /metatarsal bone\.[lr]$/.test(partId) || /phalanx of .+ finger of foot\.[lr]$/.test(partId)) && matchSide(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'reflexAnkle' || mode === 'ankleFlex') {
+      if ((/^(Tibia|Fibula)\.[lr]$/.test(partId) || /^(Talus|Calcaneus|Navicular bone|Cuboid bone|Medial cuneiform bone|Intermediate cuneiform bone|Lateral cuneiform bone)\.[lr]$/.test(partId) || /metatarsal bone\.[lr]$/.test(partId) || /phalanx of .+ finger of foot\.[lr]$/.test(partId)) && matchSide(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'reflexBiceps' || mode === 'reflexTriceps' || mode === 'elbowFlex' || mode === 'wave' || mode === 'reflexWithdrawHand') {
+      if ((/^(Clavicle|Scapula|Humerus|Radius|Ulna)\.[lr]$/.test(partId) || /^(Scaphoid|Lunate|Triquetrum|Pisiform|Trapezium|Trapezoid|Capitate|Hamate) bone\.[lr]$/.test(partId) || /metacarpal bone\.[lr]$/.test(partId) || /phalanx of .+ finger of hand\.[lr]$/.test(partId)) && matchSide(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'armAbduct' || mode === 'armRaise' || mode === 'armCircle' || mode === 'overheadPress' || mode === 'salute') {
+      if ((/^(Clavicle|Scapula|Humerus|Radius|Ulna)\.[lr]$/.test(partId) || /^(Scaphoid|Lunate|Triquetrum|Pisiform|Trapezium|Trapezoid|Capitate|Hamate) bone\.[lr]$/.test(partId) || /metacarpal bone\.[lr]$/.test(partId) || /phalanx of .+ finger of hand\.[lr]$/.test(partId)) && matchSide(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'kick' || mode === 'kickBack' || mode === 'reflexWithdrawFoot' || mode === 'legAbduct' || mode === 'legSwing' || mode === 'kneeFlex' || mode === 'kneeLift') {
+      if ((/^(Hip bone|Femur|Patella|Tibia|Fibula)\.[lr]$/.test(partId) || /^(Talus|Calcaneus|Navicular bone|Cuboid bone|Medial cuneiform bone|Intermediate cuneiform bone|Lateral cuneiform bone)\.[lr]$/.test(partId) || /metatarsal bone\.[lr]$/.test(partId) || /phalanx of .+ finger of foot\.[lr]$/.test(partId)) && matchSide(partId)) ids.push(partId);
+      return;
+    }
+    if (mode === 'trunkTwist' || mode === 'trunkBend' || mode === 'trunkSide' || mode === 'catCow') {
+      if (/^(Atlas \(C1\)|Axis \(C2\)|Vertebra |Sacrum|Coccyx|Hip bone|Manubrium|Body of sternum|Xiphoid)/.test(partId) || / rib\.[lr]$/.test(partId)) ids.push(partId);
+      return;
+    }
+    if (sys === 'skeletal') ids.push(partId);
+  });
+  return ids;
+}
+
+export function getMovementBadge(movement) {
+  if (!movement) return null;
+  const mode = movement.recipe?.mode;
+  if (mode === 'yesNod') {
+    return {
+      title: 'YES Movement — Atlanto-occipital Joint',
+      detail: 'ONLY Skull nods on Atlas (C1). Atlas (C1) & Axis (C2) stay FIXED!'
+    };
+  }
+  if (mode === 'noShake' || mode === 'headTurn') {
+    return {
+      title: 'NO Movement — Atlanto-axial Pivot Joint',
+      detail: 'Skull + Atlas (C1) pivot around Axis (C2) dens. Axis (C2) stays FIXED!'
+    };
+  }
+  if (mode === 'headTilt') {
+    return {
+      title: 'Lateral Neck Tilt — Cervical Spine',
+      detail: 'Shared across C2–C7, Atlas (C1) & Skull.'
+    };
+  }
+  return {
+    title: `${movement.icon || ''} ${movement.name}`,
+    detail: movement.joint || ''
+  };
+}
+
+export function getMovementHighlightColors(movement) {
+  const mode = movement?.recipe?.mode;
+  if (mode === 'yesNod' || mode === 'noShake' || mode === 'headTurn' || mode === 'headTilt') {
+    return new Map([
+      ['Atlas (C1)', '#ef476f'],
+      ['Axis (C2)', '#f59e0b'],
+      ['Occipital bone', '#10b981']
+    ]);
+  }
+  return null;
+}
+

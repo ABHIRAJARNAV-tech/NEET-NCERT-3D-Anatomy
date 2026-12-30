@@ -3,6 +3,7 @@
 //
 // Shape: #sys=skeletal,muscular&cam=x,y,z,tx,ty,tz&sel=Femur.l&hid=A|B&iso=X&lang=en
 import { state, setLanguage } from './store.js';
+import { getSystemVisibilityState } from '../viewer/visibility.js';
 
 const WRITE_DELAY_MS = 400;
 const PRECISION = 3;
@@ -17,8 +18,9 @@ function round(value) {
 export function serialiseState() {
   const params = new URLSearchParams();
 
-  if (state.loadedSystems.length) {
-    params.set('sys', state.loadedSystems.join(','));
+  const visibleSystems = state.loadedSystems.filter(id => getSystemVisibilityState(id).visible);
+  if (visibleSystems.length) {
+    params.set('sys', visibleSystems.join(','));
   }
 
   const viewer = state.viewer;

@@ -89,4 +89,44 @@ describe('curated NCERT movements & history', () => {
     redo();
     expect(value).toBe(1);
   });
+
+  it('gives paired bilateral bones the exact same colour', () => {
+    expect(getRegionColorMatch('Parietal bone.l')?.group.color).toBe(getRegionColorMatch('Parietal bone.r')?.group.color);
+    expect(getRegionColorMatch('Temporal bone.l')?.group.color).toBe(getRegionColorMatch('Temporal bone.r')?.group.color);
+    expect(getRegionColorMatch('Femur.l')?.group.color).toBe(getRegionColorMatch('Femur.r')?.group.color);
+    expect(getRegionColorMatch('Humerus.l')?.group.color).toBe(getRegionColorMatch('Humerus.r')?.group.color);
+    expect(getRegionColorMatch('Clavicle.l')?.group.color).toBe(getRegionColorMatch('Clavicle.r')?.group.color);
+  });
+});
+
+import { SKELETON_TREE, findSkeletonTreeNode, matchesSkeletonNode } from '../src/data/skeletonTree.js';
+
+describe('NCERT Axial & Appendicular skeleton tree', () => {
+  it('matches exact requested hierarchy and resolves real Z-Anatomy IDs', () => {
+    expect(SKELETON_TREE.map(n => n.id)).toEqual(['axial', 'appendicular']);
+    expect(findSkeletonTreeNode('cranium')?.ncertCount).toBe(8);
+    expect(findSkeletonTreeNode('facial')?.ncertCount).toBe(14);
+    expect(findSkeletonTreeNode('ear-ossicles')?.ncertCount).toBe(6);
+    expect(findSkeletonTreeNode('hyoid')?.ncertCount).toBe(1);
+    expect(findSkeletonTreeNode('ribs-sternum')?.ncertCount).toBe(25);
+    expect(findSkeletonTreeNode('vertebral-column')?.ncertCount).toBe(26);
+    expect(findSkeletonTreeNode('pectoral')?.ncertCount).toBe(4);
+    expect(findSkeletonTreeNode('pelvis')?.ncertCount).toBe(2);
+    expect(findSkeletonTreeNode('forelimb')?.ncertCount).toBe(60);
+    expect(findSkeletonTreeNode('hindlimb')?.ncertCount).toBe(60);
+
+    expect(matchesSkeletonNode('head', 'Frontal bone')).toBe(true);
+    expect(matchesSkeletonNode('head', 'Stapes.r')).toBe(true);
+    expect(matchesSkeletonNode('head', 'Hyoid bone')).toBe(true);
+    expect(matchesSkeletonNode('skull', 'Hyoid bone')).toBe(false);
+    expect(matchesSkeletonNode('cranium', 'Occipital bone')).toBe(true);
+    expect(matchesSkeletonNode('facial', 'Mandible')).toBe(true);
+    expect(matchesSkeletonNode('vertebral-column', 'Atlas (C1)')).toBe(true);
+    expect(matchesSkeletonNode('vertebral-column', 'Axis (C2)')).toBe(true);
+    expect(matchesSkeletonNode('ribs-sternum', 'Twelfth rib.r')).toBe(true);
+    expect(matchesSkeletonNode('girdle', 'Clavicle.l')).toBe(true);
+    expect(matchesSkeletonNode('pelvis', 'Hip bone.r')).toBe(true);
+    expect(matchesSkeletonNode('forelimb', 'Humerus.r')).toBe(true);
+    expect(matchesSkeletonNode('hindlimb', 'Femur.l')).toBe(true);
+  });
 });
