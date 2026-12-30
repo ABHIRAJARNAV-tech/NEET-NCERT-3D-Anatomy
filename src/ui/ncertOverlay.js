@@ -1,6 +1,6 @@
-// NEET / NCERT 3D Overlay — Single-level unified tabs (Colors | Move | Groups | Menu),
-// "Bone Colors" renamed button, "Show Only Moving Bones" isolation mode with true C1/C2 HUD,
-// Easy Floating Move Pad (rotate/zoom/auto-spin for desktop & mobile), and exact NCERT tree.
+// NEET / NCERT 3D Overlay — Two clean separate tabs: Colour & Movement.
+// Removed Menu tab, Groups tab, and skeletal classification from the drawer.
+// Keeps true C1/C2 rig HUD, Show Only Moving Bones toggle, and floating Move 3D pad.
 import * as THREE from 'three';
 import {
   SKULL_COLOR_GROUPS,
@@ -8,13 +8,11 @@ import {
   UPPER_LIMB_COLOR_GROUPS,
   LOWER_LIMB_COLOR_GROUPS
 } from '../data/ncert.js';
-import { NEET_VIEW_MODES } from '../data/neetOnly.js';
 import {
   NEET_MOVEMENTS,
   NEET_MOVEMENT_CATEGORIES,
   searchMovements
 } from '../data/neetMovements.js';
-import { SYSTEM_IDS } from '../data/anatomy.js';
 import {
   setRegionColorMode,
   setRegionColorStates,
@@ -28,26 +26,6 @@ import {
   focusParts,
   focusRegion
 } from '../viewer/skullColors.js';
-import {
-  GROUP_COLORS,
-  isMultiSelectMode,
-  setMultiSelectMode,
-  getMultiSelected,
-  setMultiSelectedParts,
-  clearMultiSelection,
-  getBoneGroups,
-  setBoneGroups,
-  createBoneGroup,
-  deleteBoneGroup,
-  renameBoneGroup,
-  toggleBoneGroupColor,
-  toggleBoneGroupVisibility,
-  selectBoneGroup,
-  isolatePartsList,
-  hidePartsList,
-  subscribeBoneGroups,
-  syncGroupColorsToViewer
-} from '../viewer/boneGroups.js';
 import {
   startMovement,
   toggleAnimationPlay,
@@ -71,14 +49,12 @@ import { setSceneBackground } from '../viewer/createScene.js';
 import { selectPartById, deselectPart } from '../viewer/selection.js';
 import { focusOnMesh } from '../viewer/camera.js';
 import { getMeshRegistry, loadModel } from '../viewer/loadModel.js';
-import { showSystem, hideSystem, setPartVisibility, setPartTransparency, clearGhost } from '../viewer/visibility.js';
-import { state, batchPartStates, notify, getPartState, setPartState, getSystemParts } from '../state/store.js';
-import { buildSkeletonTreeElement } from './sidebar.js';
+import { showSystem, setPartVisibility, setPartTransparency, clearGhost } from '../viewer/visibility.js';
+import { state, batchPartStates, notify, getPartState, setPartState } from '../state/store.js';
 
 let isLightStudio = true;
 let drawerOpen = false;
 let activeTab = 'colors';
-let pendingGroupColor = GROUP_COLORS[0];
 let explodeStartSnapshot = null;
 let isolateMovingOnly = false;
 let preMoveHiddenBackup = null;
@@ -99,16 +75,6 @@ function renderLegendChips(groups, region) {
     </button>
   `).join('');
 }
-
-const SYS_META = {
-  skeletal: 'Bones & Cartilages',
-  joints: 'Joints (NCERT)',
-  muscular: 'Major Muscles',
-  cardiovascular: 'Heart & Vessels',
-  lymphatic: 'Lymphoid Organs',
-  nervous: 'Brain, Eye & Ear',
-  visceral: 'Organs (Dig/Resp/Excr)'
-};
 
 function rotateCamera(viewer, dTheta, dPhi) {
   const { camera, controls } = viewer;
@@ -149,10 +115,8 @@ export function initNcertOverlay(viewer) {
         transparentParts: transparent,
         isolatedPart: state.isolatedPart,
         selectedPartId: state.selectedPart?.id || null,
-        multiSelected: getMultiSelected(),
         colorRegions: getRegionColorStates(),
-        skullExplode: getSkullExplode(),
-        groups: getBoneGroups()
+        skullExplode: getSkullExplode()
       };
     },
     apply(snap) {
@@ -177,12 +141,8 @@ export function initNcertOverlay(viewer) {
       state.isolatedPart = snap.isolatedPart || null;
       notify('partStates', state.partStates);
 
-      setBoneGroups(snap.groups || [], viewer);
       setRegionColorStates(snap.colorRegions, viewer);
       setSkullExplode(snap.skullExplode || 0, viewer);
-
-      if (snap.multiSelected?.length) setMultiSelectedParts(snap.multiSelected, viewer);
-      else clearMultiSelection(viewer);
 
       if (snap.selectedPartId) selectPartById(snap.selectedPartId, viewer);
       else deselectPart();
@@ -192,7 +152,7 @@ export function initNcertOverlay(viewer) {
   });
   initHistoryShortcuts();
 
-  // --- CLEAN HEADER BUTTONS (NO LANGUAGE DROPDOWN, BETTER NAMES, DIRECT TABS) ---
+  // --- CLEAN HEADER BUTTONS: Undo | Redo | Colour | Movement | Theme ---
   const undoBtn = document.createElement('button');
   undoBtn.id = 'ncertUndoBtn';
   undoBtn.type = 'button';
@@ -214,28 +174,14 @@ export function initNcertOverlay(viewer) {
   colorBtn.type = 'button';
   colorBtn.className = 'ncert-header-btn';
   colorBtn.title = 'Color-code bones (same bone = same colour)';
-  colorBtn.innerHTML = `<span class="ncert-wheel"></span><span class="ncert-btn-label">Bone Colors</span>`;
+  colorBtn.innerHTML = `<span class="ncert-wheel"></span><span class="ncert-btn-label">Colour</span>`;
 
   const moveBtn = document.createElement('button');
   moveBtn.id = 'ncertMoveBtn';
   moveBtn.type = 'button';
   moveBtn.className = 'ncert-header-btn';
   moveBtn.title = 'Accurate NCERT Movements & Reflexes';
-  moveBtn.innerHTML = `<span class="ncert-btn-label">Move</span>`;
-
-  const groupsBtn = document.createElement('button');
-  groupsBtn.id = 'ncertGroupsBtn';
-  groupsBtn.type = 'button';
-  groupsBtn.className = 'ncert-header-btn';
-  groupsBtn.title = 'Easy Multi-Bone Grouping (Laptop & Mobile)';
-  groupsBtn.innerHTML = `<span class="ncert-btn-label">Groups</span>`;
-
-  const menuBtn = document.createElement('button');
-  menuBtn.id = 'ncertDrawerBtn';
-  menuBtn.type = 'button';
-  menuBtn.className = 'ncert-header-btn';
-  menuBtn.title = 'NCERT Axial / Appendicular Menu & Systems';
-  menuBtn.innerHTML = `<span class="ncert-btn-label">Menu</span>`;
+  moveBtn.innerHTML = `<span class="ncert-btn-label">Movement</span>`;
 
   const themeBtn = document.createElement('button');
   themeBtn.id = 'ncertThemeBtn';
@@ -245,8 +191,6 @@ export function initNcertOverlay(viewer) {
   themeBtn.textContent = '🌙';
 
   headerRight.prepend(themeBtn);
-  headerRight.prepend(menuBtn);
-  headerRight.prepend(groupsBtn);
   headerRight.prepend(moveBtn);
   headerRight.prepend(colorBtn);
   headerRight.prepend(redoBtn);
@@ -297,7 +241,6 @@ export function initNcertOverlay(viewer) {
   `;
   viewerContainer.appendChild(pad);
 
-  // Keep pad compact/collapsed on small phones by default so canvas stays spacious
   if (window.innerWidth <= 768) {
     pad.classList.add('is-collapsed');
   }
@@ -305,7 +248,6 @@ export function initNcertOverlay(viewer) {
     pad.classList.toggle('is-collapsed');
   });
 
-  // Smooth press-and-hold controls for easy orbiting/zooming
   let holdTimer = null;
   const doPadAction = act => {
     if (act === 'left') rotateCamera(viewer, 0.14, 0);
@@ -319,7 +261,7 @@ export function initNcertOverlay(viewer) {
       getMeshRegistry().forEach((_, id) => {
         if (/^(Frontal|Parietal|Temporal|Occipital|Sphenoid|Ethmoid|Maxilla|Zygomatic|Mandible|Atlas \(C1\)|Axis \(C2\))/.test(id)) ids.push(id);
       });
-      focusParts(ids, viewer, new THREE.Vector3(0.95, 0.12, 0.45), 1.55);
+      focusParts(ids, viewer, new THREE.Vector3(0.95, 0.12, 0.45), 2.25);
     } else if (act === 'spin') {
       autoOrbitOn = !autoOrbitOn;
       pad.querySelector('#padSpinBtn').classList.toggle('is-active', autoOrbitOn);
@@ -354,7 +296,7 @@ export function initNcertOverlay(viewer) {
     btn.addEventListener('pointercancel', stopHold);
   });
 
-  // --- UNIFIED SINGLE-LEVEL TABBED DRAWER ---
+  // --- CLEAN 2-TAB DRAWER: Colour | Movement ---
   const drawer = document.createElement('aside');
   drawer.id = 'ncertDrawer';
   drawer.className = 'ncert-drawer hidden';
@@ -368,19 +310,17 @@ export function initNcertOverlay(viewer) {
     </div>
 
     <div class="ncert-tabs" role="tablist">
-      <button type="button" class="ncert-tab is-active" data-ncert-tab="colors" role="tab">Colors</button>
-      <button type="button" class="ncert-tab" data-ncert-tab="move" role="tab">Move</button>
-      <button type="button" class="ncert-tab" data-ncert-tab="groups" role="tab">Groups</button>
-      <button type="button" class="ncert-tab" data-ncert-tab="menu" role="tab">Menu</button>
+      <button type="button" class="ncert-tab is-active" data-ncert-tab="colors" role="tab">Colour</button>
+      <button type="button" class="ncert-tab" data-ncert-tab="move" role="tab">Movement</button>
     </div>
 
     <div class="ncert-drawer-body">
-      <!-- TAB: BONE COLORS -->
+      <!-- TAB: COLOUR -->
       <div class="ncert-tab-panel" data-ncert-panel="colors">
         <div class="ncert-controls-box">
           <div class="ncert-toggle-row">
-            <button type="button" class="ncert-pill" id="ncertColorAllBtn">Color All Bones</button>
-            <button type="button" class="ncert-pill" id="ncertActualColorBtn">Actual Color</button>
+            <button type="button" class="ncert-pill" id="ncertColorAllBtn">Colour All Bones</button>
+            <button type="button" class="ncert-pill" id="ncertActualColorBtn">Actual Colour</button>
           </div>
           <div class="ncert-toggle-row">
             <button type="button" class="ncert-pill" data-toggle-region="skull">Skull (29)</button>
@@ -418,7 +358,7 @@ export function initNcertOverlay(viewer) {
         </details>
       </div>
 
-      <!-- TAB: MOVE (ACCURATE C1/C2 + SHOW ONLY MOVING BONES) -->
+      <!-- TAB: MOVEMENT (ACCURATE C1/C2 + SHOW ONLY MOVING BONES) -->
       <div class="ncert-tab-panel hidden" data-ncert-panel="move">
         <div class="ncert-controls-box">
           <label class="ncert-switch-row" for="ncertIsolateMovingToggle">
@@ -444,56 +384,9 @@ export function initNcertOverlay(viewer) {
         </div>
         <div class="ncert-move-list" id="ncertAnimGrid"></div>
       </div>
-
-      <!-- TAB: GROUPS (EASY ON BOTH LAPTOP & MOBILE) -->
-      <div class="ncert-tab-panel hidden" data-ncert-panel="groups">
-        <div class="ncert-controls-box">
-          <button type="button" class="ncert-pill ncert-big-btn" id="ncertMultiModeBtn">Tap to Select Multiple Bones: OFF</button>
-          <div class="ncert-hint">On <strong>mobile</strong>: tap bones directly after turning this ON. On <strong>laptop</strong>: toggle ON or hold <kbd>Shift</kbd> + Click.</div>
-          <div id="ncertMultiSummary" class="ncert-multi-summary">0 bones selected</div>
-          <div id="ncertMultiChips" class="ncert-selected-chips"></div>
-          <input type="text" id="ncertGroupNameInput" class="ncert-input" placeholder="Group name (e.g. Knee Joint)" maxlength="48" />
-          <div class="ncert-swatch-picker" id="ncertGroupColorPicker">
-            ${GROUP_COLORS.map((c, i) => `
-              <button type="button" class="ncert-color-dot${i === 0 ? ' is-active' : ''}" data-group-color="${c}" style="background:${c}" aria-label="Color ${c}"></button>
-            `).join('')}
-          </div>
-          <div class="ncert-toggle-row">
-            <button type="button" class="ncert-pill is-accent" id="ncertCreateGroupBtn">Save Group</button>
-            <button type="button" class="ncert-pill" id="ncertIsolateMultiBtn">Isolate</button>
-          </div>
-          <div class="ncert-toggle-row">
-            <button type="button" class="ncert-pill" id="ncertHideMultiBtn">Hide Selected</button>
-            <button type="button" class="ncert-pill" id="ncertMultiClearBtn">Clear</button>
-          </div>
-        </div>
-        <div class="ncert-section-title">Saved Groups (<span id="ncertGroupCount">0</span>)</div>
-        <div id="ncertSavedGroupsList" class="ncert-groups-list"></div>
-      </div>
-
-      <!-- TAB: MENU (EXACT AXIAL/APPENDICULAR TREE + ONE-CLICK NEET SYSTEMS) -->
-      <div class="ncert-tab-panel hidden" data-ncert-panel="menu">
-        <div id="ncertMenuTreeHost"></div>
-        <div class="ncert-controls-box">
-          <div class="ncert-section-title">Other Preloaded NEET Systems</div>
-          <div class="ncert-chip-grid" id="ncertViewModesGrid">
-            ${NEET_VIEW_MODES.map(m => `
-              <button type="button" class="ncert-pill" data-view-mode="${m.id}">${esc(m.label)}</button>
-            `).join('')}
-          </div>
-          <div id="ncertSysStatusMsg" class="ncert-hint">All 7 systems preloaded — switches instantaneously.</div>
-        </div>
-        <div id="ncertSysList" class="ncert-sys-list"></div>
-      </div>
     </div>
   `;
   viewerContainer.appendChild(drawer);
-
-  // Mount clickable exact NCERT Skeleton Tree directly inside Menu tab too!
-  const treeHost = drawer.querySelector('#ncertMenuTreeHost');
-  if (treeHost) treeHost.appendChild(buildSkeletonTreeElement(viewer));
-
-  syncGroupColorsToViewer(viewer);
 
   function openDrawer(tab = null) {
     drawerOpen = true;
@@ -511,9 +404,6 @@ export function initNcertOverlay(viewer) {
     });
     colorBtn.classList.toggle('is-tab-open', drawerOpen && tab === 'colors');
     moveBtn.classList.toggle('is-tab-open', drawerOpen && tab === 'move');
-    groupsBtn.classList.toggle('is-tab-open', drawerOpen && tab === 'groups');
-    menuBtn.classList.toggle('is-tab-open', drawerOpen && tab === 'menu');
-    if (tab === 'menu') renderSysList();
   }
 
   function restorePreMoveVisibility() {
@@ -561,75 +451,6 @@ export function initNcertOverlay(viewer) {
     redoBtn.title = h.canRedo ? `Redo: ${h.redoLabel} (Ctrl+Y)` : 'Redo (Ctrl+Y)';
   }
 
-  function syncGroupsUI() {
-    const multiOn = isMultiSelectMode();
-    const multiBtn = drawer.querySelector('#ncertMultiModeBtn');
-    if (multiBtn) {
-      multiBtn.classList.toggle('is-active', multiOn);
-      multiBtn.textContent = multiOn ? 'Multi-Select ON (Tap Bones!)' : 'Tap to Select Multiple Bones: OFF';
-    }
-    const sel = getMultiSelected();
-    drawer.querySelector('#ncertMultiSummary').textContent = `${sel.length} bone${sel.length === 1 ? '' : 's'} selected`;
-    drawer.querySelector('#ncertCreateGroupBtn').disabled = sel.length === 0;
-    drawer.querySelector('#ncertIsolateMultiBtn').disabled = sel.length === 0;
-    drawer.querySelector('#ncertHideMultiBtn').disabled = sel.length === 0;
-    drawer.querySelector('#ncertMultiClearBtn').disabled = sel.length === 0;
-
-    const chips = drawer.querySelector('#ncertMultiChips');
-    chips.innerHTML = sel.map(id => `
-      <span class="ncert-sel-chip">${esc(id)}<button type="button" data-unselect-part="${esc(id)}" aria-label="Remove">×</button></span>
-    `).join('');
-    chips.querySelectorAll('[data-unselect-part]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        recordAction('Remove from selection');
-        setMultiSelectedParts(getMultiSelected().filter(x => x !== btn.dataset.unselectPart), viewer);
-      });
-    });
-
-    const list = getBoneGroups();
-    drawer.querySelector('#ncertGroupCount').textContent = String(list.length);
-    const wrap = drawer.querySelector('#ncertSavedGroupsList');
-    if (!list.length) {
-      wrap.innerHTML = `<div class="ncert-empty">No saved groups yet. Turn Multi-Select ON, tap 2+ bones, and click <strong>Save Group</strong>.</div>`;
-      return;
-    }
-    wrap.innerHTML = list.map(g => `
-      <div class="ncert-group-card" data-group-id="${esc(g.id)}">
-        <div class="ncert-group-head">
-          <span class="ncert-swatch" style="background:${esc(g.color)}"></span>
-          <strong class="ncert-group-name">${esc(g.name)}</strong>
-          <span class="ncert-group-badge">${g.parts.length}</span>
-        </div>
-        <div class="ncert-group-actions">
-          <button type="button" data-grp-act="select">Select</button>
-          <button type="button" data-grp-act="isolate">Isolate</button>
-          <button type="button" data-grp-act="vis">${g.visible ? 'Hide' : 'Show'}</button>
-          <button type="button" data-grp-act="color" class="${g.colorized ? 'is-on' : ''}">Color</button>
-          <button type="button" data-grp-act="rename">Rename</button>
-          <button type="button" data-grp-act="delete" class="is-danger">Delete</button>
-        </div>
-      </div>
-    `).join('');
-    wrap.querySelectorAll('.ncert-group-card').forEach(card => {
-      const gid = card.dataset.groupId;
-      const g = list.find(item => item.id === gid);
-      if (!g) return;
-      card.querySelectorAll('[data-grp-act]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const act = btn.dataset.grpAct;
-          if (act === 'select') { recordAction(`Select group ${g.name}`); selectBoneGroup(gid, viewer, true); }
-          else if (act === 'isolate') { recordAction(`Isolate group ${g.name}`); isolatePartsList(g.parts, viewer); }
-          else if (act === 'vis') { recordAction(`${g.visible ? 'Hide' : 'Show'} group ${g.name}`); toggleBoneGroupVisibility(gid, viewer); }
-          else if (act === 'color') { recordAction(`Toggle color for ${g.name}`); toggleBoneGroupColor(gid, viewer); }
-          else if (act === 'rename') {
-            const nextName = window.prompt('Rename group:', g.name);
-            if (nextName && nextName.trim()) { recordAction(`Rename group ${g.name}`); renameBoneGroup(gid, nextName); }
-          } else if (act === 'delete') { recordAction(`Delete group ${g.name}`); deleteBoneGroup(gid, viewer); }
-        });
-      });
-    });
-  }
-
   function syncAnimUI(s) {
     const playBtn = drawer.querySelector('#ncertAnimPlayBtn');
     if (playBtn) {
@@ -666,7 +487,6 @@ export function initNcertOverlay(viewer) {
     const pct = Math.round(getSkullExplode() * 100);
     drawer.querySelector('#ncertExplodeRange').value = String(pct);
     drawer.querySelector('#ncertExplodeVal').textContent = `${pct}%`;
-    syncGroupsUI();
     syncAnimUI(getAnimationState());
   }
 
@@ -679,7 +499,7 @@ export function initNcertOverlay(viewer) {
   async function toggleRegionColor(region, forceOn = null, focus = true) {
     await ensureSkeletalVisible();
     const next = forceOn === null ? !isRegionColorActive(region) : !!forceOn;
-    recordAction(`${next ? 'Color' : 'Uncolor'} ${region}`);
+    recordAction(`${next ? 'Colour' : 'Uncolour'} ${region}`);
     setRegionColorMode(region, next, viewer, next && focus);
     if (next) openDrawer('colors');
     syncUI();
@@ -689,7 +509,8 @@ export function initNcertOverlay(viewer) {
     if (drawerOpen && activeTab === tab) {
       drawerOpen = false;
       drawer.classList.add('hidden');
-      switchTab(tab);
+      colorBtn.classList.remove('is-tab-open');
+      moveBtn.classList.remove('is-tab-open');
       return;
     }
     openDrawer(tab);
@@ -699,32 +520,28 @@ export function initNcertOverlay(viewer) {
   redoBtn.addEventListener('click', () => redo());
   colorBtn.addEventListener('click', () => toggleHeaderTab('colors'));
   moveBtn.addEventListener('click', () => toggleHeaderTab('move'));
-  groupsBtn.addEventListener('click', () => toggleHeaderTab('groups'));
-  menuBtn.addEventListener('click', () => toggleHeaderTab('menu'));
 
   drawer.querySelector('#ncertDrawerClose').addEventListener('click', () => {
     drawerOpen = false;
     drawer.classList.add('hidden');
     colorBtn.classList.remove('is-tab-open');
     moveBtn.classList.remove('is-tab-open');
-    groupsBtn.classList.remove('is-tab-open');
-    menuBtn.classList.remove('is-tab-open');
   });
   drawer.querySelectorAll('[data-ncert-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.ncertTab));
   });
 
-  // --- COLORS ---
+  // --- COLOUR ---
   drawer.querySelector('#ncertColorAllBtn').addEventListener('click', async () => {
     await ensureSkeletalVisible();
-    recordAction('Color all bones');
+    recordAction('Colour all bones');
     setAllRegionColors(true, viewer);
     focusRegion('all', viewer);
     syncUI();
   });
   drawer.querySelector('#ncertActualColorBtn').addEventListener('click', async () => {
     await ensureSkeletalVisible();
-    recordAction('Reset to actual bone color');
+    recordAction('Reset to actual bone colour');
     setAllRegionColors(false, viewer);
     syncUI();
   });
@@ -747,10 +564,8 @@ export function initNcertOverlay(viewer) {
       transparentParts: Array.from(state.transparentParts).map(id => [id, getPartState(id)?.opacity ?? 1]),
       isolatedPart: state.isolatedPart,
       selectedPartId: state.selectedPart?.id || null,
-      multiSelected: getMultiSelected(),
       colorRegions: getRegionColorStates(),
-      skullExplode: getSkullExplode(),
-      groups: getBoneGroups()
+      skullExplode: getSkullExplode()
     };
   });
   explodeRange.addEventListener('input', async e => {
@@ -778,7 +593,7 @@ export function initNcertOverlay(viewer) {
       const region = btn.dataset.regionChip;
       const id = btn.dataset.partId;
       if (!isRegionColorActive(region)) {
-        recordAction(`Color ${region}`);
+        recordAction(`Colour ${region}`);
         setRegionColorMode(region, true, viewer, false);
         syncUI();
       }
@@ -788,7 +603,7 @@ export function initNcertOverlay(viewer) {
     });
   });
 
-  // --- MOVE (WITH SHOW ONLY MOVING BONES + ACCURATE C1/C2 HIGHLIGHTING) ---
+  // --- MOVEMENT (WITH SHOW ONLY MOVING BONES + ACCURATE C1/C2 HIGHLIGHTING) ---
   function stopMoveAll() {
     stopAndResetAnimation(viewer);
     setMovementColorOverrides(null, viewer);
@@ -830,7 +645,6 @@ export function initNcertOverlay(viewer) {
         const m = NEET_MOVEMENTS.find(x => x.id === btn.dataset.animId);
         if (!m) return;
 
-        // Highlight C1 (red-pink), C2 (amber), and Occipital (emerald) during Yes/No movements!
         const hl = getMovementHighlightColors(m);
         setMovementColorOverrides(hl, viewer);
 
@@ -870,86 +684,6 @@ export function initNcertOverlay(viewer) {
     setAnimationSpeed(s);
   });
 
-  // --- GROUPS ---
-  drawer.querySelector('#ncertMultiModeBtn').addEventListener('click', () => {
-    setMultiSelectMode(!isMultiSelectMode(), viewer);
-  });
-  drawer.querySelector('#ncertMultiClearBtn').addEventListener('click', () => {
-    if (!getMultiSelected().length) return;
-    recordAction('Clear multi-selection');
-    clearMultiSelection(viewer);
-  });
-  drawer.querySelectorAll('[data-group-color]').forEach(dot => {
-    dot.addEventListener('click', () => {
-      pendingGroupColor = dot.dataset.groupColor;
-      drawer.querySelectorAll('[data-group-color]').forEach(d => d.classList.toggle('is-active', d === dot));
-    });
-  });
-  drawer.querySelector('#ncertCreateGroupBtn').addEventListener('click', () => {
-    const input = drawer.querySelector('#ncertGroupNameInput');
-    if (!getMultiSelected().length) return;
-    recordAction('Create bone group');
-    createBoneGroup(input?.value, pendingGroupColor, viewer);
-    if (input) input.value = '';
-  });
-  drawer.querySelector('#ncertIsolateMultiBtn').addEventListener('click', () => {
-    const sel = getMultiSelected();
-    if (!sel.length) return;
-    recordAction('Isolate selected');
-    isolatePartsList(sel, viewer);
-  });
-  drawer.querySelector('#ncertHideMultiBtn').addEventListener('click', () => {
-    const sel = getMultiSelected();
-    if (!sel.length) return;
-    recordAction('Hide selected');
-    hidePartsList(sel);
-    clearMultiSelection(viewer);
-  });
-
-  // --- MENU (EXACT SYSTEMS + PRELOADED INSTANT SWITCHING) ---
-  function renderSysList() {
-    const wrap = drawer.querySelector('#ncertSysList');
-    if (!wrap) return;
-    wrap.innerHTML = SYSTEM_IDS.map(sysId => {
-      const count = getSystemParts(sysId).length;
-      const loaded = state.loadedSystems.includes(sysId);
-      return `
-        <button type="button" class="ncert-sys-row${loaded ? ' is-loaded' : ''}" data-load-sys="${sysId}">
-          <span>${esc(SYS_META[sysId] || sysId)} <small>(${count})</small></span>
-          <em>${loaded ? 'Ready' : 'Load'}</em>
-        </button>
-      `;
-    }).join('');
-    wrap.querySelectorAll('[data-load-sys]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const sysId = btn.dataset.loadSys;
-        await loadModel(sysId, viewer);
-        showSystem(sysId);
-        const cb = document.querySelector(`#systemsList [data-system-checkbox="${sysId}"]`);
-        if (cb) cb.checked = true;
-        renderSysList();
-      });
-    });
-  }
-
-  drawer.querySelectorAll('[data-view-mode]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const mode = NEET_VIEW_MODES.find(m => m.id === btn.dataset.viewMode);
-      if (!mode) return;
-      stopMoveAll();
-      const keep = new Set(mode.systems);
-      SYSTEM_IDS.forEach(sysId => {
-        if (keep.has(sysId)) showSystem(sysId);
-        else hideSystem(sysId);
-        const cb = document.querySelector(`#systemsList [data-system-checkbox="${sysId}"]`);
-        if (cb) cb.checked = keep.has(sysId);
-      });
-      renderSysList();
-      focusRegion('all', viewer);
-      drawer.querySelector('#ncertSysStatusMsg').textContent = `Showing ${mode.label}.`;
-    });
-  });
-
   // --- THEME ---
   themeBtn.addEventListener('click', () => {
     isLightStudio = !isLightStudio;
@@ -967,15 +701,9 @@ export function initNcertOverlay(viewer) {
     const { region, forceOn, focus } = e.detail || {};
     if (region) toggleRegionColor(region, forceOn ?? null, focus ?? true);
   });
-  window.addEventListener('ncert:open-groups-tab', () => {
-    if (!drawerOpen) openDrawer('groups');
-    else switchTab('groups');
-  });
 
   renderMoveList();
-  renderSysList();
   subscribeHistory(syncHistoryUI);
-  subscribeBoneGroups(syncGroupsUI);
   subscribeAnimation(syncAnimUI);
   syncUI();
 }

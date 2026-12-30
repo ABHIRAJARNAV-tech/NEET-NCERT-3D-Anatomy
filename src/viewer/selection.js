@@ -8,7 +8,6 @@ import { showCallout, hideCallout } from '../ui/callout.js';
 import { loadDefinitions } from '../data/anatomy.js';
 import { getNcertInfo } from '../data/ncert.js';
 import { getNeetChapterInfo } from '../data/neetOnly.js';
-import { isMultiSelectMode, toggleMultiSelectedPart } from './boneGroups.js';
 import { recordAction } from '../state/history.js';
 
 const REGION_BTN_LABELS = {
@@ -157,16 +156,9 @@ function onClick(event) {
   const structure = pickAt(event, viewer);
   if (structure) {
     const partId = structure.userData.partId;
-    if (event.shiftKey || isMultiSelectMode()) {
-      recordAction('Toggle bone selection');
-      toggleMultiSelectedPart(partId, viewer);
-      window.dispatchEvent(new CustomEvent('ncert:open-groups-tab'));
-      return;
-    }
     recordAction(`Select ${partId}`);
     selectPart(partId, viewer);
   } else {
-    if (isMultiSelectMode()) return;
     if (state.selectedPart) recordAction('Deselect');
     // Clicked on background - deselect
     deselectPart();
