@@ -26,6 +26,17 @@ describe('strict NCERT/NEET syllabus filtering', () => {
     expect(isNeetRelevantPart('lymphatic', 'Spleen')).toBe(true);
     expect(isNeetRelevantPart('lymphatic', 'Left lobe of thymus')).toBe(true);
     expect(isNeetRelevantPart('nervous', 'Hypothalamus')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Superior frontal gyrus.r')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Precentral gyrus.l')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'White matter of telencephalon.r')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Amygdaloid body.l')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Fornix.r')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Lingula of cerebellum')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Tonsil of cerebellum.r')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Anterior quadrangular lobule.l')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Superior colliculus.r')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Third ventricle')).toBe(true);
+    expect(isNeetRelevantPart('nervous', 'Fourth ventricle')).toBe(true);
     expect(isNeetRelevantPart('nervous', 'Retina.r')).toBe(true);
     expect(isNeetRelevantPart('nervous', 'Cochlea.l')).toBe(true);
     expect(isNeetRelevantPart('visceral', 'Liver')).toBe(true);
@@ -47,6 +58,8 @@ describe('strict NCERT/NEET syllabus filtering', () => {
     expect(getRegionColorMatch('Twelfth rib.r')?.region).toBe('thorax');
     expect(getNeetChapterInfo('Spleen', 'lymphatic')?.division).toContain('Class 12');
     expect(getNeetChapterInfo('Hypothalamus', 'nervous')?.note).toContain('pituitary');
+    expect(getNeetChapterInfo('Superior frontal gyrus.r', 'nervous')?.group).toContain('Cerebrum');
+    expect(getNeetChapterInfo('Tonsil of cerebellum.r', 'nervous')?.group).toContain('Cerebellum');
     expect(getNeetChapterInfo('Hepatic portal vein', 'cardiovascular')?.note).toContain('liver');
   });
 
@@ -59,8 +72,8 @@ describe('strict NCERT/NEET syllabus filtering', () => {
         expect(isNeetRelevantPart(sysId, n)).toBe(true);
       }
     }
-    expect(total).toBeGreaterThan(400);
-    expect(total).toBeLessThan(700);
+    expect(total).toBeGreaterThan(600);
+    expect(total).toBeLessThan(900);
   });
 });
 

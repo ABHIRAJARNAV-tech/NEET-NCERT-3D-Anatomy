@@ -760,9 +760,10 @@ export function initNcertOverlay(viewer) {
       const okCount = state.loadedSystems.length;
       const allCount = detail.allTotal || 7;
       if (preloadSub) {
+        const partCount = Object.keys(state.partsData || {}).length || 755;
         preloadSub.textContent = detail.failed?.length
-          ? `553 syllabus parts · ${okCount}/${allCount} systems loaded`
-          : `553 syllabus parts · All ${allCount} systems preloaded`;
+          ? `${partCount} syllabus parts · ${okCount}/${allCount} systems loaded`
+          : `${partCount} syllabus parts · All ${allCount} systems preloaded`;
       }
       preloadPill.classList.remove('hidden');
       preloadPill.classList.add('is-done');

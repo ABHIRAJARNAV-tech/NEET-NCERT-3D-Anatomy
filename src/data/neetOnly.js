@@ -55,13 +55,26 @@ const LYMPHATIC_INCLUDE = name => (
   /^(Spleen|Left lobe of thymus|Right lobe of thymus|Palatine tonsil\.[lr])$/.test(name)
 );
 
-const NERVOUS_INCLUDE = name => (
-  /^(Corpus callosum|Hypothalamus|Anterior horn of spinal cord|Posterior horn of spinal cord|White matter of spinal cord)$/.test(name) ||
-  /^(Thalamus|Hippocampus|Midbrain|Pons|Medulla oblongata|Choroid plexus)\.[lr]$/.test(name) ||
-  /^(Cornea|Sclera|Iris|Lens|Retina|Vitreous body|Optic nerve \(II\)|Optic chiasm)\.[lr]$/.test(name) ||
-  /^(Tympanic membrane|Auditory tube|Cochlea|Vestibule|Vestibulocochlear nerve \(VIII\))\.[lr]$/.test(name) ||
-  /^(Olfactory nerve \(I\)|Vagus nerve \(X\)|Sciatic nerve|Femoral nerve|Median nerve|Radial nerve|Ulnar nerve)\.[lr]$/.test(name)
+const BRAIN_MESH_RULE = (
+  /(gyrus|gyri|sulcus|sulci|Lat_Fis-|White matter of telencephalon)/i
 );
+
+const BRAIN_NAMED_RULE = (
+  /^(Cuneus|Precuneus|Occipital pole|Temporal pole|Temporal plane|Superior parietal lobule|Insula|Anterior quadrangular lobule|Posterior quadrangular lobule|Superior semilunar lobule|Inferior semilunar lobule|Gracile lobule|Biventral lobule|Tonsil of cerebellum|Flocculus|Peduncle of flocculus|Superior cerebellar peduncle|Lingula of cerebellum|Central lobule|Wing of central lobule|Culmen|Declive|Folium of vermis|Tuber of vermis|Uvula of vermis|Nodule of vermis|Amygdaloid body|Fornix|Hippocampal commissure|Anterior commissure|Posterior commissure|Septum pellucidum|Mamillary body|Habenula|Caudate nucleus|Putamen|Globus pallidus|Lentiform nucleus|Red nucleus|Superior colliculus|Inferior colliculus|Base of peduncle|Interpeduncular fossa|Aqueduct of midbrain|Lateral geniculate body|Medial geniculate body|Optic tract|Lateral ventricle|Third ventricle|Fourth ventricle|Olive|Pyramid of medulla oblongata)\b/i
+);
+
+const NERVOUS_INCLUDE = rawName => {
+  const name = rawName.trim();
+  return (
+    /^(Corpus callosum|Hypothalamus|Anterior horn of spinal cord|Posterior horn of spinal cord|White matter of spinal cord)$/.test(name) ||
+    /^(Thalamus|Hippocampus|Midbrain|Pons|Medulla oblongata|Choroid plexus)\.[lr]$/.test(name) ||
+    /^(Cornea|Sclera|Iris|Lens|Retina|Vitreous body|Optic nerve \(II\)|Optic chiasm)\.[lr]$/.test(name) ||
+    /^(Tympanic membrane|Auditory tube|Cochlea|Vestibule|Vestibulocochlear nerve \(VIII\))\.[lr]$/.test(name) ||
+    /^(Olfactory nerve \(I\)|Vagus nerve \(X\)|Sciatic nerve|Femoral nerve|Median nerve|Radial nerve|Ulnar nerve)\.[lr]$/.test(name) ||
+    BRAIN_MESH_RULE.test(name) ||
+    BRAIN_NAMED_RULE.test(name)
+  );
+};
 
 const VISCERAL_INCLUDE = name => (
   /^(Trachea|Left main bronchus|Right main bronchus|Superior lobe of right lung|Middle lobe of right lung|Inferior lobe of right lung|Superior lobe of left lung|Inferior lobe of left lung|Epiglottis|Pleura|Nasopharynx|Oropharynx|Laryngopharynx)$/.test(name) ||
@@ -206,21 +219,54 @@ export function getNeetChapterInfo(partId, systemId) {
   }
 
   if (systemId === 'nervous') {
-    const isHypo = /Hypothalamus/.test(partId);
-    const isCC = /Corpus callosum/.test(partId);
-    const isMed = /Medulla oblongata/.test(partId);
+    const isHypo = /Hypothalamus/i.test(partId);
+    const isCC = /Corpus callosum/i.test(partId);
+    const isMed = /Medulla oblongata|Olive|Pyramid of medulla/i.test(partId);
+    const isPons = /^Pons\./i.test(partId);
+    const isCerebellum = /(cerebell|vermis|quadrangular lobule|semilunar lobule|gracile lobule|biventral lobule|flocculus|central lobule|culmen|declive)/i.test(partId);
+    const isMidbrain = /(midbrain|colliculus|base of peduncle|interpeduncular|red nucleus)/i.test(partId);
+    const isLimbic = /(amygdaloid|hippocamp|fornix|cingulate|mamillary|septum pellucidum)/i.test(partId);
+    const isVentricle = /ventricle|aqueduct/i.test(partId);
+    const isCortex = /(gyrus|gyri|sulcus|sulci|Lat_Fis-|cuneus|precuneus|pole|temporal plane|parietal lobule|insula|telencephalon)/i.test(partId);
+
+    const group = isHypo || isCC || isCortex || isLimbic
+      ? isLimbic ? 'Forebrain — Limbic System' : 'Forebrain — Cerebrum'
+      : isMidbrain
+        ? 'Midbrain (Corpora Quadrigemina)'
+        : isCerebellum
+          ? 'Hindbrain — Cerebellum'
+          : isPons
+            ? 'Hindbrain — Pons'
+            : isMed
+              ? 'Hindbrain — Medulla Oblongata'
+              : isVentricle
+                ? 'Brain Ventricle / CSF'
+                : 'Central / Peripheral NS';
+
+    const note = isHypo
+      ? 'SUPER HIGH-YIELD: Controls body temperature, urge for eating/drinking, and secretes neurohormones regulating the pituitary!'
+      : isCC
+        ? 'HIGH-YIELD: Tract of myelinated nerve fibres connecting left & right cerebral hemispheres.'
+        : isMed
+          ? 'HIGH-YIELD: Contains centres controlling respiration, cardiovascular reflexes, and gastric secretions.'
+          : isCerebellum
+            ? 'HIGH-YIELD: Convoluted hindbrain structure providing surface for extra neurons; maintains posture, balance & precision movement.'
+            : isPons
+              ? 'HIGH-YIELD: Fibre tracts interconnecting different brain regions and housing the pneumotaxic respiratory centre.'
+              : isMidbrain
+                ? 'HIGH-YIELD: Dorsal portion has four round swellings (corpora quadrigemina) relaying visual & auditory reflexes.'
+                : isLimbic
+                  ? 'HIGH-YIELD: Inner cerebral hemispheres + amygdala + hippocampus regulating emotion, motivation & memory.'
+                  : isCortex
+                    ? 'HIGH-YIELD: Folded outer cerebral cortex (grey matter) containing motor, sensory & association areas.'
+                    : 'NCERT Class 11 Neural Control & Coordination structure.';
+
     return {
       division: 'Class 11 · Ch. 21 (Neural Control)',
-      group: isHypo || isCC ? 'Forebrain' : isMed ? 'Hindbrain' : 'Central / Peripheral NS',
-      count: 'Neural structure',
-      joint: 'Signal Conduction & Reflexes',
-      note: isHypo
-        ? 'SUPER HIGH-YIELD: Controls body temperature, urge for eating/drinking, and secretes neurohormones regulating the pituitary!'
-        : isCC
-          ? 'HIGH-YIELD: Tract of myelinated nerve fibres connecting left & right cerebral hemispheres.'
-          : isMed
-            ? 'HIGH-YIELD: Contains centres controlling respiration, cardiovascular reflexes, and gastric secretions.'
-            : 'NCERT Class 11 Neural Control & Coordination structure.'
+      group,
+      count: 'Brain / Neural structure',
+      joint: 'Signal Conduction & Coordination',
+      note
     };
   }
 
