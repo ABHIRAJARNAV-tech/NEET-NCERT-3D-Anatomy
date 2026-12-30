@@ -55,7 +55,6 @@ import { focusOnMesh, setView } from '../viewer/camera.js';
 import { getMeshRegistry, loadModel } from '../viewer/loadModel.js';
 import { showSystem, setPartVisibility, setPartTransparency, clearGhost } from '../viewer/visibility.js';
 import { state, batchPartStates, notify, getPartState, setPartState, setIsolatedPart } from '../state/store.js';
-import { resetDepthSlider } from './depthSlider.js';
 import { clearSavedState } from '../state/urlState.js';
 import { SYSTEM_IDS } from '../data/anatomy.js';
 
@@ -844,10 +843,7 @@ export function initNcertOverlay(viewer) {
     notify('partStates', state.partStates);
     notify('allPartsRestored', true);
 
-    // 6) Reset depth slider
-    resetDepthSlider();
-
-    // 7) Sync left sidebar system checkboxes & clear active skeleton tree selection
+    // 6) Sync left sidebar system checkboxes & clear active skeleton tree selection
     SYSTEM_IDS.forEach(sysId => {
       const cb = document.querySelector(`#systemsList [data-system-checkbox="${sysId}"]`);
       const isSkel = sysId === 'skeletal';

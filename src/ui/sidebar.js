@@ -6,7 +6,6 @@ import { hideSystem, showSystem, hidePart, showPart, isolatePart, setPartTranspa
 import { selectPartById, deselectPart } from '../viewer/selection.js';
 import { setView, resetView } from '../viewer/camera.js';
 import { loadAllData, searchStructures } from '../utils/dataLoader.js';
-import { initDepthSlider, resetDepthSlider } from './depthSlider.js';
 import { PRESETS, applyPreset } from '../data/presets.js';
 import { setInert, focusFirst, trapFocus, rovingList } from './focus.js';
 import { SKELETON_TREE, collectNodePartIds, findSkeletonTreeNode } from '../data/skeletonTree.js';
@@ -112,9 +111,6 @@ export function initSystemsSidebar() {
       const systemId = e.target.dataset.systemCheckbox;
       const group = e.target.closest('.system-group');
       const content = group.querySelector('.system-group-content');
-
-      // A manual toggle invalidates the depth slider's picture of the scene.
-      resetDepthSlider();
 
       if (!e.target.checked) {
         hideSystem(systemId);
@@ -862,12 +858,6 @@ function updateUIText(lang) {
   document.querySelectorAll('[data-i18n]').forEach(element => {
     element.textContent = t(element.dataset.i18n);
   });
-
-  const depthLabel = document.querySelector('.depth-label');
-  if (depthLabel) depthLabel.textContent = t('depth');
-
-  const depthSlider = document.getElementById('depthSlider');
-  if (depthSlider) depthSlider.setAttribute('aria-label', t('depth'));
 }
 
 // Initialize all UI
@@ -883,7 +873,6 @@ export async function initUI(viewer) {
   initSearch();
   initDrawers();
   initMobileSearch();
-  initDepthSlider();
 }
 
 // Under 1024px the search field is hidden; this button is the only way to it.
