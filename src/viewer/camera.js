@@ -136,24 +136,23 @@ export function focusOnMesh(mesh, viewer, animate = true, spread = 2.5) {
 }
 
 export function resetView(viewer, animate = true) {
-  const checked = Array.from(document.querySelectorAll('#systemsList [data-system-checkbox]:checked'))
-    .map(el => el.dataset.systemCheckbox);
-  const keep = checked.length ? checked : ['skeletal'];
-  showAllParts();
-  if (keep.length < 7) {
-    import('./visibility.js').then(({ hideSystem, showSystem }) => {
-      ['skeletal', 'joints', 'muscular', 'cardiovascular', 'lymphatic', 'nervous', 'visceral'].forEach(sysId => {
-        if (keep.includes(sysId)) showSystem(sysId);
-        else hideSystem(sysId);
-      });
-      setView('front', viewer, animate);
-      notify('viewReset', true);
+  const evt = new CustomEvent('ncert:total-reset', {
+    cancelable: true,
+    detail: { viewer, animate }
+  });
+  const unhandled = window.dispatchEvent(evt);
+  if (!unhandled) return Promise.resolve();
+
+  restoreAllParts();
+  import('./visibility.js').then(({ hideSystem, showSystem }) => {
+    ['skeletal', 'joints', 'muscular', 'cardiovascular', 'lymphatic', 'nervous', 'visceral'].forEach(sysId => {
+      if (sysId === 'skeletal') showSystem(sysId);
+      else hideSystem(sysId);
     });
-    return Promise.resolve();
-  }
-  return setView('front', viewer, animate).then(() => {
+    setView('front', viewer, animate);
     notify('viewReset', true);
   });
+  return Promise.resolve();
 }
 
 // Material state is owned by viewer/visibility.js; this is kept as a thin alias

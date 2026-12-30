@@ -51,10 +51,13 @@ import {
 } from '../state/history.js';
 import { setSceneBackground } from '../viewer/createScene.js';
 import { selectPartById, deselectPart } from '../viewer/selection.js';
-import { focusOnMesh } from '../viewer/camera.js';
+import { focusOnMesh, setView } from '../viewer/camera.js';
 import { getMeshRegistry, loadModel } from '../viewer/loadModel.js';
 import { showSystem, setPartVisibility, setPartTransparency, clearGhost } from '../viewer/visibility.js';
-import { state, batchPartStates, notify, getPartState, setPartState } from '../state/store.js';
+import { state, batchPartStates, notify, getPartState, setPartState, setIsolatedPart } from '../state/store.js';
+import { resetDepthSlider } from './depthSlider.js';
+import { clearSavedState } from '../state/urlState.js';
+import { SYSTEM_IDS } from '../data/anatomy.js';
 
 let isLightStudio = true;
 let drawerOpen = false;
@@ -348,7 +351,7 @@ export function initNcertOverlay(viewer) {
             </div>
             <div class="ncert-slider-row">
               <input type="range" id="ncertExplodeRange" min="0" max="100" value="0" aria-label="Separate selected bones" />
-              <button type="button" class="ncert-mini-btn" id="ncertExplodeResetBtn" title="Reassemble all bones">Reset</button>
+              <button type="button" class="ncert-mini-btn" id="ncertExplodeResetBtn" title="Reassemble all separated bones to 0%">Reassemble</button>
             </div>
           </div>
         </div>
@@ -779,6 +782,116 @@ export function initNcertOverlay(viewer) {
 
   window.addEventListener('ncert:preload-progress', e => applyPreloadStatus(e.detail));
   if (window.__ncertPreloadStatus) applyPreloadStatus(window.__ncertPreloadStatus);
+
+  function stopAutoOrbit() {
+    autoOrbitOn = false;
+    if (autoOrbitRaf) {
+      cancelAnimationFrame(autoOrbitRaf);
+      autoOrbitRaf = null;
+    }
+    const spinBtn = pad.querySelector('#padSpinBtn');
+    if (spinBtn) spinBtn.classList.remove('is-active');
+  }
+
+  function performTotalReset(animate = true) {
+    // Capture one undo snapshot so accidental total reset can still be undone
+    recordAction('Total reset to original');
+
+    // 1) Stop animation, movement highlights & moving-bones isolation
+    stopAndResetAnimation(viewer);
+    setMovementColorOverrides(null, viewer);
+    isolateMovingOnly = false;
+    preMoveHiddenBackup = null;
+    const isoToggle = drawer.querySelector('#ncertIsolateMovingToggle');
+    if (isoToggle) isoToggle.checked = false;
+    setAnimationSpeed(1);
+    const speedRange = drawer.querySelector('#ncertSpeedRange');
+    const speedVal = drawer.querySelector('#ncertSpeedVal');
+    if (speedRange) speedRange.value = '1';
+    if (speedVal) speedVal.textContent = '1.0×';
+    moveCat = 'all';
+    drawer.querySelectorAll('[data-move-cat]').forEach(p => {
+      p.classList.toggle('is-active', p.dataset.moveCat === 'all');
+    });
+    renderMoveList();
+
+    // 2) Reassemble all separated bones & restore actual bone colours
+    resetAllExplodes(viewer);
+    activeExplodeRegion = 'skull';
+    setAllRegionColors(false, viewer);
+
+    // 3) Stop Move 3D auto-spin
+    stopAutoOrbit();
+
+    // 4) Clear selection, ghosting, callout, info panel & footer bar
+    clearGhost();
+    deselectPart();
+
+    // 5) Restore ONLY Skeletal system (206 bones) at 100% opacity, hide all others silently
+    batchPartStates(() => {
+      getMeshRegistry().forEach((node, id) => {
+        const isSkeletal = node.userData?.system === 'skeletal';
+        setPartVisibility(id, isSkeletal);
+        if ((getPartState(id)?.opacity ?? 1) !== 1) {
+          setPartTransparency(id, 1);
+        }
+        setPartState(id, { selected: false, opacity: 1 });
+      });
+    });
+    state.transparentParts.clear();
+    setIsolatedPart(null);
+    notify('partStates', state.partStates);
+    notify('allPartsRestored', true);
+
+    // 6) Reset depth slider
+    resetDepthSlider();
+
+    // 7) Sync left sidebar system checkboxes & clear active skeleton tree selection
+    SYSTEM_IDS.forEach(sysId => {
+      const cb = document.querySelector(`#systemsList [data-system-checkbox="${sysId}"]`);
+      const isSkel = sysId === 'skeletal';
+      if (cb) cb.checked = isSkel;
+      const content = document.querySelector(`.system-group[data-system="${sysId}"] .system-group-content`);
+      if (content) content.style.display = isSkel ? 'block' : 'none';
+    });
+    document.querySelectorAll('.sk-tree-btn.is-active').forEach(b => b.classList.remove('is-active'));
+
+    // 8) Clear search input & results dropdown
+    const searchInput = document.getElementById('searchInput');
+    const searchResults = document.getElementById('searchResults');
+    if (searchInput) searchInput.value = '';
+    if (searchResults) {
+      searchResults.innerHTML = '';
+      searchResults.classList.remove('active');
+    }
+
+    // 9) Return studio theme to original light studio
+    isLightStudio = true;
+    document.documentElement.dataset.ncertTheme = 'light';
+    setSceneBackground(viewer.scene, 0xf7f5f0);
+    themeBtn.textContent = '🌙';
+
+    // 10) Close drawer & reset active header tab states
+    drawerOpen = false;
+    activeTab = 'colors';
+    drawer.classList.add('hidden');
+    colorBtn.classList.remove('is-tab-open');
+    moveBtn.classList.remove('is-tab-open');
+    switchTab('colors');
+
+    // 11) Sync controls, clear saved URL hash/localStorage, return camera to original front view
+    syncUI();
+    clearSavedState();
+    setView('front', viewer, animate).then(() => {
+      viewer.render();
+      notify('viewReset', true);
+    });
+  }
+
+  window.addEventListener('ncert:total-reset', e => {
+    e.preventDefault();
+    performTotalReset(e.detail?.animate ?? true);
+  });
 
   renderMoveList();
   subscribeHistory(syncHistoryUI);

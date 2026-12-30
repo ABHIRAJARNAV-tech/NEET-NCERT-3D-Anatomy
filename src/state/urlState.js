@@ -144,3 +144,21 @@ export function storedState() {
     return null;
   }
 }
+
+export function clearSavedState() {
+  if (writeTimer) {
+    clearTimeout(writeTimer);
+    writeTimer = null;
+  }
+  try {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  } catch {
+    // Ignore history errors in restricted frames.
+  }
+  try {
+    window.localStorage.removeItem('anatomy:view');
+  } catch {
+    // Ignore storage errors in private mode.
+  }
+}
+
